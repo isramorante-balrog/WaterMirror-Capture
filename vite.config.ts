@@ -4,7 +4,7 @@ export default defineConfig({
   root: 'src/renderer', base: './', publicDir: '../../build/public', plugins: [react()],
   build: {
     outDir: '../../dist/renderer', emptyOutDir: true, target: 'chrome140', assetsInlineLimit: 0, chunkSizeWarningLimit: 4000,
-    rollupOptions: { input: { app: 'src/renderer/app.html', overlay: 'src/renderer/overlay.html', recorder: 'src/renderer/recorder.html', frame: 'src/renderer/frame.html' } },
+    rollupOptions: { input: { app: 'src/renderer/app.html', overlay: 'src/renderer/overlay.html', recorder: 'src/renderer/recorder.html', frame: 'src/renderer/frame.html', pin: 'src/renderer/pin.html' } },
   },
   test: { root: '.', include: ['test/unit/**/*.test.ts'], testTimeout: 30000 },
 } as Parameters<typeof defineConfig>[0]);

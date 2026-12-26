@@ -7,7 +7,7 @@ import { call, libUrl, on } from './bridge';
 import { bytes, canvas, context, decode, pngOf, toBlob } from './engine/assets';
 import { remux } from './engine/media';
 import { plain, recognize, type Line } from './engine/ocr';
-import { TextResult } from './editor/Dialogs';
+import { CodeResult, TextResult } from './editor/Dialogs';
 import { loadDoc, store } from './editor/doc';
 import { Editor } from './editor/Editor';
 import { copyImage, nameOf, quickSave, shareEntries, unpack } from './editor/share';
@@ -78,7 +78,7 @@ function Webcam({ settings, done, close }: { settings: Settings; done: (i: Item)
 const NAV: { v: View; icon: LucideIcon; name: () => string }[] = [{ v: 'home', icon: ScanLine, name: () => t('Capturar', 'Capture') }, { v: 'library', icon: Images, name: () => t('Biblioteca', 'Library') }, { v: 'templates', icon: LayoutTemplate, name: () => t('Plantillas', 'Templates') }, { v: 'batch', icon: Wand2, name: () => t('Lotes', 'Batch') }, { v: 'settings', icon: Settings2, name: () => t('Ajustes', 'Settings') }];
 
 function App({ first, info }: { first: Settings; info: Info }) {
-  const [s, setS] = useState(first), [view, setView] = useState<View>('home'), [open, setOpen] = useState<string | null>(null), [bad, setBad] = useState(info.badKeys), [clouds, setClouds] = useState<{ name: string; dir: string }[]>([]), [ids, setIds] = useState<string[]>([]), [text, setText] = useState<Uint8Array | null>(null), [cam, setCam] = useState(false), [lost, setLost] = useState<string[]>([]), [update, setUpdate] = useState(info.update), [over, setOver] = useState(false);
+  const [s, setS] = useState(first), [view, setView] = useState<View>('home'), [open, setOpen] = useState<string | null>(null), [bad, setBad] = useState(info.badKeys), [clouds, setClouds] = useState<{ name: string; dir: string }[]>([]), [ids, setIds] = useState<string[]>([]), [text, setText] = useState<Uint8Array | null>(null), [code, setCode] = useState<Uint8Array | null>(null), [cam, setCam] = useState(false), [lost, setLost] = useState<string[]>([]), [update, setUpdate] = useState(info.update), [over, setOver] = useState(false);
   const items = useItems(), item = items.find(i => i.id === open), ref = useRef(s);
   ref.current = s;
   const setSettings = useCallback((p: Partial<Settings>) => { setS(x => ({ ...x, ...p })); run(call('settings:set', p)); }, []);
@@ -96,17 +96,18 @@ function App({ first, info }: { first: Settings; info: Info }) {
     const pic = await store(i.id, doc, assets, false);
     await call('lib:patch', i.id, { updated: i.updated + 1 });
     if (after === 'clipboard' || (c.copyAlways && !i.tags.includes('time-lapse'))) await copyImage(Promise.resolve(pic), after !== 'clipboard');
+    if (after === 'pin') await call('pin:add', await pngOf(pic), pic.width, pic.height, i.id, true);
     if (after === 'file') await quickSave(Promise.resolve(pic), i, c);
     if (c.autoOcr && doc.base) { const b = assets.get(doc.base)!; if (b.width * b.height < 2e7) { const l = await recognize(b); await call('lib:patch', i.id, { ocr: l.map(x => x.text).join('\n').slice(0, 20000) }); } }
   }, [show]);
   const files = useCallback(async (l: Pick[]) => { const out = await importAll(l); await refresh(); for (const i of out) if (i.type === 'image' && i.mode !== 'template') { const { doc, assets } = await loadDoc(i.id); await store(i.id, doc, assets, false); } await refresh(); if (out.length === 1) setOpen(out[0].id); else if (out.length) { setOpen(null); setView('library'); } }, []);
   const created = useCallback((i: Item) => run((async () => { if (i.type === 'image') { const { doc, assets } = await loadDoc(i.id); await document.fonts.ready; await store(i.id, doc, assets, false); } await show(i); })()), [show]);
   useEffect(() => {
-    const offs = [watch(), on('captured', (i: Item, a: AfterCapture) => run(arrived(i, a))), on('files', (l: Pick[]) => run(files(l))), on('text', (d: Uint8Array) => setText(d)), on('webcam', () => setCam(true)), on('toast', (x: string) => toast(x)), on('update', (u: Update) => setUpdate(u)), on('settings', (n: Settings, k: string[]) => { setS(n); setBad(k); }),
+    const offs = [watch(), on('captured', (i: Item, a: AfterCapture) => run(arrived(i, a))), on('files', (l: Pick[]) => run(files(l))), on('text', (d: Uint8Array) => setText(d)), on('code', (d: Uint8Array) => setCode(d)), on('open', (id: string) => run(show(id))), on('webcam', () => setCam(true)), on('toast', (x: string) => toast(x)), on('update', (u: Update) => setUpdate(u)), on('settings', (n: Settings, k: string[]) => { setS(n); setBad(k); }),
       on('flush', () => { setOpen(null); setTimeout(() => void call('app:flushed'), 700); })];
     void refresh().then(() => call('app:ready')); void call<typeof clouds>('share:clouds').then(setClouds); void call<string[]>('lib:unfinished').then(setLost);
     return () => offs.forEach(f => f());
-  }, [arrived, files]);
+  }, [arrived, files, show]);
   const paste = useCallback(() => run((async () => { const i = await call<{ type: string; data: Uint8Array } | null>('clip:read'); if (!i) { toast(t('No hay ninguna imagen en el portapapeles', 'There is no image in the clipboard')); return; } created(await fromImage(i.data, i.type, '')); })()), [created]);
   const pick = () => run(call<Pick[]>('pick:open', 'any').then(files));
   useEffect(() => { const f = (e: KeyboardEvent) => { if (open || !(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).matches('input, textarea')) return; if (e.key === 'v') { e.preventDefault(); paste(); } if (e.key === 'o') { e.preventDefault(); pick(); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); });
@@ -121,11 +122,13 @@ function App({ first, info }: { first: Settings; info: Info }) {
     </Guard></main>
     {over && <div className="over">{t('Suelta para abrir', 'Drop to open')}</div>}
     {text && <TextResult read={() => readText(text)} close={() => setText(null)} />}
+    {code && <CodeResult read={() => readCodes(code)} close={() => setCode(null)} />}
     {cam && <Webcam settings={s} close={() => setCam(false)} done={created} />}
     {lost.length > 0 && <Dialog title={t('Hay una grabación sin terminar', 'There is an unfinished recording')} close={() => setLost([])} actions={<><Btn kind="danger" onClick={() => { run(Promise.all(lost.map(id => call('lib:discard', id)))); setLost([]); }}>{t('Borrarla', 'Delete it')}</Btn><Btn kind="primary" onClick={recover}>{t('Recuperar', 'Recover')}</Btn></>}><p>{t('El programa se cerró mientras grababa. Se puede recuperar casi todo.', 'The program closed while recording. Almost all of it can be recovered.')}</p></Dialog>}
     <Toasts />
   </div>;
 }
+const readCodes = async (d: Uint8Array) => (await import('./engine/codes')).readCodes(d);
 const readText = async (d: Uint8Array): Promise<Line[]> => recognize(await decode(d));
 
 /** Used by the end to end checks. */

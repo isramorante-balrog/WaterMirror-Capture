@@ -1,6 +1,7 @@
 import type { ImageSegmenter } from '@mediapipe/tasks-vision';
 import { AudioSample, AudioSampleSource, Mp4OutputFormat, Output, QUALITY_HIGH, VideoSample, VideoSampleSource } from 'mediabunny';
-import type { Item, Point, RecorderSettings, RecordTarget } from '../../shared/types';
+import type { Click, Item, Point, RecorderSettings, RecordTarget } from '../../shared/types';
+import { t } from '../../shared/i18n';
 import { call, on } from '../bridge';
 import { canvas, context } from './assets';
 import { codecs, fileTarget, fitSize, QUALITY, RATE, remux } from './media';
@@ -9,6 +10,9 @@ import { codecs, fileTarget, fitSize, QUALITY, RATE, remux } from './media';
 const allowed = async (what: 'microphone' | 'camera') => { if (!await call<boolean>('rec:allow', what)) throw new DOMException(what, 'NotAllowedError'); };
 const stopAll = (s: MediaStream | null) => s?.getTracks().forEach(t => t.stop());
 const videoOf = async (s: MediaStream) => { const v = document.createElement('video'); v.muted = true; v.srcObject = s; await v.play(); return v; };
+
+/** Names of the keys as they are printed on the keyboard. */
+const keyNames = (k: string[]) => k.map(n => ({ Shift: t('Mayús', 'Shift'), Delete: t('Supr', 'Del'), Home: t('Inicio', 'Home'), End: t('Fin', 'End'), PageUp: t('Re Pág', 'Page Up'), PageDown: t('Av Pág', 'Page Down'), Space: t('Espacio', 'Space'), Backspace: t('Retroceso', 'Backspace'), Cmd: '⌘', Option: '⌥', Left: '←', Right: '→', Up: '↑', Down: '↓' } as Record<string, string>)[n] ?? n).join(' + ');
 
 /** Joins screen, camera, pointer effects and sound into one file while it records. */
 export class Recorder {
@@ -32,6 +36,8 @@ export class Recorder {
   private at: Point = { x: -999, y: -999 };
   private held = false;
   private ripples: { p: Point; t: number; right: boolean }[] = [];
+  private combo = { text: '', t: -9999, n: 1 };
+  private clicks: Click[] = [];
   private timer = 0;
   private offs: (() => void)[] = [];
   private output: Output | null = null;
@@ -54,7 +60,7 @@ export class Recorder {
     this.o = o;
     this.size = fitSize(target.rect.w, target.rect.h);
     this.canvas = canvas(this.size.w, this.size.h);
-    this.offs.push(on('pointer', (p: Point) => { this.at = p; }), on('mouse', (kind: string, button: string, p: Point) => { this.held = kind === 'down'; if (kind === 'down') this.ripples.push({ p, t: performance.now(), right: button === 'right' }); }));
+    this.offs.push(on('pointer', (p: Point) => { this.at = p; }), on('mouse', (kind: string, button: string, p: Point) => { this.held = kind === 'down'; if (kind === 'down') this.ripples.push({ p, t: performance.now(), right: button === 'right' }); if (kind === 'down' && this.recording && !this.paused) this.clicks.push({ t: this.elapsed, x: p.x / target.rect.w, y: p.y / target.rect.h }); }), on('keys', (k: string[]) => { const text = keyNames(k), now = performance.now(); this.combo = { text, t: now, n: text === this.combo.text && now - this.combo.t < 1500 ? this.combo.n + 1 : 1 }; }));
   }
   get recording() { return !!this.output; }
   get paused() { return !!this.pausedAt; }
@@ -133,6 +139,7 @@ export class Recorder {
     const now = performance.now();
     this.ripples = this.ripples.filter(x => now - x.t < 550);
     if (this.o.clicks && !this.camFull) for (const x of this.ripples) { const f = (now - x.t) / 550; c.strokeStyle = x.right ? `rgba(27,118,210,${1 - f})` : `rgba(214,60,30,${1 - f})`; c.lineWidth = 4 * u * (1 - f) + 1; c.beginPath(); c.arc(x.p.x * k, x.p.y * k, (8 + 30 * f) * u, 0, 7); c.stroke(); }
+    this.shortcut(c, u);
     if (!this.cam || !this.cam.videoWidth) return;
     const src = this.blurred(this.cam), sw = src === this.cam ? this.cam.videoWidth : 640, sh = src === this.cam ? this.cam.videoHeight : (src as HTMLCanvasElement).height;
     const put = (x: number, y: number, a: number, b: number) => { const z = Math.max(a / sw, b / sh), cw = a / z, ch = b / z; c.save(); c.translate(x + a, y); c.scale(-1, 1); c.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, a, b); c.restore(); };
@@ -142,6 +149,17 @@ export class Recorder {
     c.save(); c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 16 * u; c.fillStyle = '#000'; c.fill(shape); c.restore();
     c.save(); c.clip(shape); put(x, y, a, d); c.restore();
     c.lineWidth = 3 * u; c.strokeStyle = '#fff'; c.stroke(shape);
+  }
+  /** The last shortcut, on a plate at the bottom. */
+  private shortcut(c: CanvasRenderingContext2D, u: number) {
+    const age = performance.now() - this.combo.t;
+    if (!this.o.keys || age > 1500) return;
+    const { w, h } = this.size, size = Math.min(30 * u, h * 0.09), text = this.combo.text + (this.combo.n > 1 ? `  ×${this.combo.n}` : '');
+    c.save(); c.globalAlpha = Math.min(1, (1500 - age) / 250);
+    c.font = `650 ${size}px "Hanken Grotesk Variable", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const a = Math.min(w * 0.9, c.measureText(text).width + size * 1.5), b = size * 1.9, y = h - b - size * 0.9;
+    c.fillStyle = 'rgba(18,23,27,.88)'; c.beginPath(); c.roundRect((w - a) / 2, y, a, b, size * 0.45); c.fill();
+    c.fillStyle = '#fff'; c.fillText(text, w / 2, y + b / 2 + size * 0.05, a - size * 0.6); c.restore();
   }
   private tick() {
     if (this.meter) { const d = new Float32Array(this.meter.fftSize); this.meter.getFloatTimeDomainData(d); const rms = Math.sqrt(d.reduce((a, v) => a + v * v, 0) / d.length); this.level = Math.max(rms * 5, this.level * 0.85); }
@@ -166,9 +184,9 @@ export class Recorder {
     this.output.addVideoTrack(this.vs, { frameRate: this.o.fps });
     if (sound) { this.as = new AudioSampleSource({ codec: codec.audio, quality: QUALITY_HIGH }); this.output.addAudioTrack(this.as); }
     await this.output.start();
-    this.began = performance.now(); this.skipped = this.pausedAt = this.samples = 0; this.lastFrame = -1;
+    this.began = performance.now(); this.skipped = this.pausedAt = this.samples = 0; this.lastFrame = -1; this.clicks = [];
     if (sound) this.listen();
-    await call('rec:track', true); await call('rec:frame', 'recording', 'on');
+    await call('rec:track', true, this.o.keys); await call('rec:frame', 'recording', 'on');
   }
   private listen() {
     this.reader = new MediaStreamTrackProcessor({ track: this.mixer!.stream.getAudioTracks()[0] as MediaStreamAudioTrack }).readable.getReader() as ReadableStreamDefaultReader<AudioData>;
@@ -209,6 +227,7 @@ export class Recorder {
     const b = await new Promise<Blob>(r => c.toBlob(x => r(x!), 'image/jpeg', 0.85));
     const item = await call<Item>('rec:finish', this.id, { title, w: this.size.w, h: this.size.h, duration, file: 'video.mp4', source: this.target.title, mode: 'video' });
     await call('lib:write', this.id, 'thumb.jpg', new Uint8Array(await b.arrayBuffer()));
+    if (this.clicks.length) await call('lib:write', this.id, 'clicks.json', JSON.stringify(this.clicks));
     await call('lib:patch', this.id, {});
     return item;
   }

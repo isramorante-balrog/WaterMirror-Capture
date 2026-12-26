@@ -4,6 +4,7 @@ import { findSensitive, KINDS, type Sensitive } from '../../shared/redact';
 import type { Rect } from '../../shared/types';
 import { call } from '../bridge';
 import { canvas, context, type Pixels } from '../engine/assets';
+import type { Code } from '../engine/codes';
 import { plain, type Line } from '../engine/ocr';
 import { adjusted, resized } from '../engine/pixels';
 import { Btn, Dialog, failed, Field, Seg, Slider, Switch, toast } from '../ui/kit';
@@ -44,5 +45,11 @@ export function TextResult({ read, close }: { read: () => Promise<Line[]>; close
   useEffect(() => { if (lines) { const s = plain(lines); setText(s); if (s) void call('clip:text', s).then(() => toast(t('Texto copiado', 'Text copied'))); } }, [lines]);
   return <Dialog wide title={t('Texto reconocido', 'Recognized text')} close={close} actions={<><Btn onClick={close}>{t('Cerrar', 'Close')}</Btn><Btn kind="primary" disabled={!text} onClick={() => { void call('clip:text', text ?? '').then(() => toast(t('Texto copiado', 'Text copied'))); close(); }}>{t('Copiar', 'Copy')}</Btn></>}>
     {text === null ? <p>{t('Leyendo el texto…', 'Reading the text…')}</p> : text ? <textarea rows={14} aria-label={t('Texto reconocido', 'Recognized text')} value={text} onChange={e => setText(e.target.value)} /> : <p>{t('No se encontró texto en la imagen.', 'No text was found in the image.')}</p>}</Dialog>;
+}
+export function CodeResult({ read, close }: { read: () => Promise<Code[]>; close: () => void }) {
+  const [codes, setCodes] = useState<Code[] | null>(null);
+  useEffect(() => { read().then(l => { setCodes(l); if (l.length === 1) void call('clip:text', l[0].text).then(() => toast(t('Contenido copiado', 'Content copied'))); }, e => { failed(e); setCodes([]); }); }, []);
+  return <Dialog title={t('Código QR o de barras', 'QR code or barcode')} close={close} actions={<Btn kind="primary" onClick={close}>{t('Cerrar', 'Close')}</Btn>}>
+    {!codes ? <p>{t('Leyendo el código…', 'Reading the code…')}</p> : !codes.length ? <p>{t('No se encontró ningún código. Selecciona el código completo, con un poco de margen alrededor.', 'No code was found. Select the whole code, with a little margin around it.')}</p> : codes.map((c, i) => <div className="code" key={i}><small>{c.kind}</small><p>{c.text}</p><div className="line"><Btn onClick={() => void call('clip:text', c.text).then(() => toast(t('Contenido copiado', 'Content copied')))}>{t('Copiar', 'Copy')}</Btn>{/^https?:\/\//i.test(c.text) && <Btn onClick={() => void call('app:url', c.text)}>{t('Abrir enlace', 'Open link')}</Btn>}</div></div>)}</Dialog>;
 }
 export const blank = (w: number, h: number, color = '#ffffff') => { const c = canvas(w, h), q = context(c); q.fillStyle = color; q.fillRect(0, 0, c.width, c.height); return c; };

@@ -1,6 +1,6 @@
 import koffi from 'koffi';
 import type { NativeWindow, Point } from '../../shared/types';
-import type { NativeApi } from './api';
+import { LETTERS, shortcut, SPECIAL, type NativeApi } from './api';
 
 /** X11 only. Under Wayland no program may read other windows, so the app works without this. */
 export function linux(): NativeApi {
@@ -36,6 +36,16 @@ export function linux(): NativeApi {
     const a = [0], b = [0], rx = [0], ry = [0], wx = [0], wy = [0], m = [0];
     return XQueryPointer(dpy, root, a, b, rx, ry, wx, wy, m) ? { x: rx[0], y: ry[0], mask: m[0] } : null;
   };
+  const XQueryKeymap = x.func('int XQueryKeymap(void *d, _Out_ uint8_t *keys)'), XStringToKeysym = x.func('ulong XStringToKeysym(const char *s)'), XKeysymToKeycode = x.func('uint8 XKeysymToKeycode(void *d, ulong s)');
+  const NAMES: Record<string, string> = { Enter: 'Return', Esc: 'Escape', Backspace: 'BackSpace', PageUp: 'Prior', PageDown: 'Next', Space: 'space' };
+  let codes: Map<string, number> | null = null;
+  const code = (sym: string) => XKeysymToKeycode(dpy, XStringToKeysym(sym)) as number;
+  const keys = () => {
+    codes ??= new Map([...SPECIAL, ...LETTERS, 'Space'].map(n => [n, code(NAMES[n] ?? (n.length === 1 ? n.toLowerCase() : n))]));
+    const map = new Uint8Array(32); XQueryKeymap(dpy, map);
+    const down = (c: number) => c > 0 && (map[c >> 3] & 1 << (c & 7)) !== 0, any = (...s: string[]) => s.some(n => down(code(n)));
+    return shortcut({ ctrl: any('Control_L', 'Control_R'), alt: any('Alt_L'), shift: any('Shift_L', 'Shift_R'), meta: any('Super_L', 'Super_R'), altgr: any('ISO_Level3_Shift') }, n => down(codes!.get(n)!));
+  };
   let fake: ((d: bigint, b: number, down: number, delay: number) => number) | null = null;
   try { fake = koffi.load('libXtst.so.6').func('int XTestFakeButtonEvent(void *d, uint b, int down, ulong delay)'); } catch { /* without it there is no automatic scrolling */ }
   return {
@@ -60,6 +70,7 @@ export function linux(): NativeApi {
     },
     buttons: () => { const m = pointer()?.mask ?? 0; return (m & 0x100 ? 1 : 0) | (m & 0x400 ? 2 : 0); },
     position: (): Point | null => { const p = pointer(); return p && { x: p.x, y: p.y }; },
+    keys,
     element: () => null,
   };
 }

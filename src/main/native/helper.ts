@@ -5,7 +5,7 @@ import { linux } from './linux';
 import { mac } from './mac';
 import { windows } from './windows';
 
-const none: NativeApi = { windows: () => [], cursor: () => null, scroll: () => false, buttons: () => 0, position: () => null, element: () => null };
+const none: NativeApi = { windows: () => [], cursor: () => null, scroll: () => false, buttons: () => 0, position: () => null, keys: () => [], element: () => null };
 let api: NativeApi = none, why = '';
 try { api = process.platform === 'win32' ? windows() : process.platform === 'darwin' ? mac() : linux(); } catch (e) { why = String(e); }
 
@@ -18,15 +18,20 @@ const ops: Record<string, (...a: never[]) => unknown> = {
   cursor: (): CursorImage | null => api.cursor(),
   scroll: (x: number, y: number, ticks: number, axis: 'x' | 'y') => api.scroll(x, y, ticks, axis),
   element: (x: number, y: number): ElementInfo | null => api.element(x, y),
-  watch: (on: boolean) => {
+  watch: (on: boolean, keys: boolean) => {
     if (timer) clearInterval(timer);
     timer = null;
     if (!on) return true;
-    let before = api.buttons();
+    let before = api.buttons(), combo = '';
     timer = setInterval(() => {
       const now = api.buttons(), pressed = now & ~before, released = before & ~now;
       before = now;
       if (pressed) port.postMessage({ event: 'down', button: pressed & 1 ? 'left' : 'right', at: api.position() });
+      if (keys) {
+        const k = api.keys(), s = k.join(' ');
+        if (s && s !== combo) port.postMessage({ event: 'keys', keys: k });
+        combo = s;
+      }
       if (released) port.postMessage({ event: 'up', button: released & 1 ? 'left' : 'right', at: api.position() });
     }, 12);
     return true;

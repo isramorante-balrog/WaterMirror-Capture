@@ -6,11 +6,12 @@ import type { CursorImage, ElementInfo } from './api';
 
 let child: UtilityProcess | null = null, seq = 0;
 const waiting = new Map<number, { ok: (v: unknown) => void; fail: (e: Error) => void }>();
-/** Emits `down` and `up` with the button and the position while `native.watch(true)` is on. */
+/** Emits `down` and `up` with the button and the position, and `keys` with a shortcut, while `native.watch(true)` is on. */
 export const mouse = new EventEmitter();
 function start() {
   const c = utilityProcess.fork(path.join(import.meta.dirname, 'helper.js'), [], { serviceName: 'WaterMirror Capture native helper' });
-  c.on('message', (m: { id?: number; result?: unknown; error?: string; event?: string; button?: string; at?: Point | null }) => {
+  c.on('message', (m: { id?: number; result?: unknown; error?: string; event?: string; button?: string; at?: Point | null; keys?: string[] }) => {
+    if (m.event === 'keys') { mouse.emit('keys', m.keys); return; }
     if (m.event) { mouse.emit(m.event, m.button, m.at); return; }
     const w = waiting.get(m.id!);
     waiting.delete(m.id!);
@@ -38,6 +39,6 @@ export const native = {
   cursor: () => call<CursorImage | null>('cursor', null),
   scroll: (x: number, y: number, ticks: number, axis: 'x' | 'y') => call('scroll', false, Math.round(x), Math.round(y), ticks, axis),
   element: (x: number, y: number) => call<ElementInfo | null>('element', null, Math.round(x), Math.round(y)),
-  watch: (on: boolean) => call('watch', false, on),
+  watch: (on: boolean, keys = false) => call('watch', false, on, keys),
   stop: () => { child?.kill(); child = null; },
 };

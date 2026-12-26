@@ -1,5 +1,5 @@
 // Drives the real app: takes captures, edits, records and exports, and looks at the results.
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -10,9 +10,11 @@ const shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 // Stands in for GitHub: first a release whose installers are still being built, then the finished one.
 let ready = false, asked = 0;
-const feed = createServer((_q, a) => { asked++; a.setHeader('content-type', 'application/json'); a.end(JSON.stringify({ tag_name: 'v99.1.0', html_url: 'https://example.com/zarpa', assets: ready ? ['a.exe', 'a.dmg', 'a.deb'].map(name => ({ name })) : [] })); });
+const feed = createServer((q, a) => { if (q.url === '/speech') { createReadStream(process.env.SPEECH_FILE).pipe(a); return; } asked++; a.setHeader('content-type', 'application/json'); a.end(JSON.stringify({ tag_name: 'v99.1.0', html_url: 'https://example.com/zarpa', assets: ready ? ['a.exe', 'a.dmg', 'a.deb'].map(name => ({ name })) : [] })); });
 await new Promise(ok => feed.listen(0, '127.0.0.1', ok));
 process.env.ZARPA_UPDATE_URL = `http://127.0.0.1:${feed.address().port}/`;
+// A copy of the speech model on this disk, to repeat the tests without downloading it.
+if (process.env.SPEECH_FILE) process.env.ZARPA_SPEECH_URL = `${process.env.ZARPA_UPDATE_URL}speech`;
 const { app, page, errors, dir } = await launch();
 const snap = async (name, w = page) => { if (shots) await w.screenshot({ path: path.join(shots, `${name}.png`) }); };
 const list = () => call(page, 'lib:list');
@@ -148,6 +150,23 @@ await step('several regions, freehand, full screen, repeat and colour', async ()
 });
 await step('escape cancels', async () => { const { before, o } = await grab({ mode: 'region' }); await o.keyboard.press('Escape').catch(() => {}); await until('closed', async () => o.isClosed()); if ((await list()).length !== before) throw new Error('an item was created'); await until('back', async () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some(w => w.webContents.getURL().includes('app.html') && w.isVisible()))); });
 await step('grab text', async () => { await raise(); await grab({ mode: 'text' }, { x: area.x, y: area.y + 60, w: 700, h: 200 }); const v = await until('text', async () => page.locator('dialog textarea').inputValue({ timeout: 500 }), 60000); if (!/valor \d+/.test(v)) throw new Error(v); await snap('text'); await page.locator('dialog footer .primary').click(); });
+await step('read a QR code', async () => {
+  // Made by hand for this test: it says https://example.com/watermirror
+  const { prepareZXingModule, writeBarcode } = await import('zxing-wasm/full'); prepareZXingModule({ overrides: { wasmBinary: readFileSync('node_modules/zxing-wasm/dist/full/zxing_full.wasm').buffer } });
+  const { svg } = await writeBarcode('https://example.com/watermirror', { format: 'QRCode', scale: 5 });
+  await app.evaluate((_e, s) => globalThis.probe.webContents.executeJavaScript(`{ const d = document.createElement('div'); d.id = 'qr'; d.style = 'position:fixed;left:20px;top:80px;background:#fff;padding:20px;line-height:0'; d.innerHTML = ${JSON.stringify(s)}; document.body.append(d); }`), svg);
+  await raise(); await grab({ mode: 'code' }, { x: area.x, y: area.y + 60, w: 400, h: 380 });
+  await until('code', async () => (await page.locator('dialog .code p').textContent({ timeout: 500 })) === 'https://example.com/watermirror', 30000); await snap('code'); await page.locator('dialog footer .primary').click();
+  await app.evaluate(() => globalThis.probe.webContents.executeJavaScript("document.getElementById('qr').remove()"));
+});
+await step('pin a capture', async () => {
+  await raise(); const { before } = await grab({ mode: 'region', after: 'pin' }, inner); await fresh(before);
+  const p = await windowOf(app, 'pin.html'); await p.waitForSelector('img');
+  const box = () => app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find(x => x.webContents.getURL().includes('pin.html')); return w && { ...w.getBounds(), top: w.isAlwaysOnTop(), seen: w.isVisible() }; });
+  const a = await until('pinned', async () => { const b = await box(); return b?.seen && b; }); if (!a.top || Math.abs(a.width - inner.w) > 2 || Math.abs(a.height - inner.h) > 2) throw new Error(JSON.stringify(a));
+  await p.mouse.move(100, 100); await snap('pin', p); await p.mouse.wheel(0, -100); await until('bigger', async () => (await box()).width > a.width + 20);
+  await p.keyboard.press('ArrowRight'); await p.keyboard.press('Escape').catch(() => {}); await until('gone', async () => !await box());
+});
 await step('time-lapse', async () => { await raise(); const { before } = await grab({ mode: 'timelapse', every: 1, count: 3, after: 'library' }, inner, o => o.locator('.bar .go').click()); await until('three', async () => (await list()).length >= before + 3); await until('bar closed', async () => !app.windows().some(w => !w.isClosed() && w.url().includes('#bar'))); });
 await step('step guide', async () => {
   if (native || process.platform === 'darwin') return; await raise();
@@ -164,16 +183,24 @@ await step('step guide', async () => {
 async function systemClick(x, y) { await promisify(execFile)(process.execPath, ['test/e2e/click.mjs', Math.round(x * area.sf), Math.round(y * area.sf)].map(String)); }
 await step('record the screen', async () => {
   await back(); await raise();
-  await call(page, 'settings:set', { recorder: { ...(await call(page, 'settings:get')).recorder, mic: process.platform !== 'darwin', cam: process.platform !== 'darwin', camBlur: false, countdown: 0, fps: 30 } });
+  await call(page, 'settings:set', { recorder: { ...(await call(page, 'settings:get')).recorder, keys: true, mic: process.platform !== 'darwin', cam: process.platform !== 'darwin', camBlur: false, countdown: 0, fps: 30 } });
   const { before } = await grab({ mode: 'video' }, inner, async o => { await snap('overlay-video-ready', o); await o.locator('.bar .go').click().catch(() => {}); });
   const r = await windowOf(app, 'recorder.html'); await until('ready', () => r.evaluate(() => !document.querySelector('.setup footer .primary').disabled)); await sleep(700); await snap('recorder', r);
   await r.locator('footer .primary').click(); await r.waitForSelector('.strip .time'); const began = Date.now(); await sleep(2500); await snap('recorder-on', r);
+  if (!native && process.platform !== 'darwin') { await r.evaluate(() => { window.pressed = []; window.zarpa.on('keys', k => window.pressed.push(k.join(' '))); }); await promisify(execFile)(process.execPath, ['test/e2e/keys.mjs']); await until('shortcut', async () => (await r.evaluate(() => window.pressed)).includes('Ctrl K')); await systemClick(area.x + 200, area.y + 200); }
   await r.locator('[aria-label="Pausa"]').click(); const held = Date.now(); await sleep(1500); await r.locator('[aria-label="Seguir"]').click(); const pause = Date.now() - held; await sleep(1500);
   await r.locator('.strip .primary').click(); const expected = (Date.now() - began - pause) / 1000;
   const i = await until('video', async () => { const l = await list(); return l.length > before && l[0].type === 'video' && l[0]; }, 40000);
   if (Math.abs(i.duration - expected) > 1) throw new Error(`duration ${i.duration}, expected ${expected}`);
   await page.waitForSelector('.clip'); await until('frame', () => page.evaluate(() => document.querySelector('.screen video').readyState >= 2)); await sleep(500); await snap('video');
   const meta = await page.evaluate(() => { const v = document.querySelector('.screen video'); return { d: v.duration, w: v.videoWidth, h: v.videoHeight }; }); if (Math.abs(meta.d - i.duration) > 0.6 || meta.w !== i.w) throw new Error(JSON.stringify([meta, i]));
+});
+await step('zoom that follows the clicks', async () => {
+  if (native || process.platform === 'darwin') return;
+  const id = (await list()).find(i => i.type === 'video').id, clicks = await call(page, 'lib:json', id, 'clicks.json'); if (clicks.length !== 1 || Math.abs(clicks[0].x - 190 / 500) > .02 || Math.abs(clicks[0].y - 190 / 240) > .02) throw new Error(JSON.stringify(clicks));
+  await page.locator('.controls button', { hasText: 'Mejorar' }).click(); await page.locator('.menu button', { hasText: 'automático' }).click(); await page.waitForSelector('.lane button'); await page.locator('.lane button').click(); await sleep(400);
+  if (!/scale\(1\.8\)/.test(await page.locator('.screen video').getAttribute('style'))) throw new Error(await page.locator('.screen video').getAttribute('style')); await snap('zoom');
+  await page.keyboard.press('Delete'); await until('removed', async () => !await page.locator('.lane').count());
 });
 await step('split, trim and export the video', async () => {
   const n = (await list()).length, t = await page.locator('.track').boundingBox();
@@ -185,6 +212,38 @@ await step('split, trim and export the video', async () => {
 await step('gif', async () => {
   const f = path.join(dir, 'salida.gif'); await app.evaluate(({ dialog }, p) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: p }); }, f);
   await page.locator('.bar .primary').click(); await page.locator('dialog [role=radio]', { hasText: 'GIF' }).click(); await page.locator('dialog .primary').click(); await until('gif', async () => existsSync(f), 60000); if (readFileSync(f).subarray(0, 3).toString() !== 'GIF') throw new Error('not a gif');
+});
+await step('captions, silences and speed', async () => {
+  await back(); await app.evaluate(({ dialog }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] }); }, path.resolve('test/e2e/voice.mp4'));
+  await nav('Capturar'); await page.locator('button', { hasText: 'Abrir archivo' }).click(); await page.waitForSelector('.clip'); await page.locator('.bar button', { hasText: 'Subtítulos' }).click(); await sleep(300); await snap('captions-get');
+  await page.locator('.captions button', { hasText: 'Descargar' }).click(); const go = page.locator('.captions button', { hasText: 'Generar' });
+  await until('model', async () => { const e = await page.locator('.captions .err').count(); if (e) throw new Error(await page.locator('.captions .err').textContent()); return go.count(); }, 100000);
+});
+await step('write the captions', async () => {
+  const lines = async () => (await page.locator('.captions textarea').evaluateAll(l => l.map(x => x.value))).join(' ');
+  await page.locator('.captions button', { hasText: 'Generar' }).click(); await page.waitForSelector('.captions textarea', { timeout: 90000 }); const es = await lines(); console.log('     es:', es); if (!/tutorial/.test(es) || !/programa/.test(es)) throw new Error(es);
+  await page.locator('.when').first().click(); await sleep(400); await snap('captions');
+  await page.locator('.captions select').nth(1).selectOption('en'); await page.locator('.captions button', { hasText: 'Volver a generarlos' }).click(); await until('english', async () => /screen/i.test(await lines()), 90000); console.log('     en:', await lines());
+  const srt = path.join(dir, 'salida.srt'); await app.evaluate(({ dialog }, p) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: p }); }, srt);
+  await page.locator('.captions footer button', { hasText: 'Guardar' }).click(); await page.locator('.menu button', { hasText: 'SRT' }).click(); await until('srt', async () => /-->/.test(readFileSync(srt, 'utf8')));
+});
+await step('silences, speed and export with captions', async () => {
+  await page.locator('.controls button', { hasText: 'Mejorar' }).click(); await page.locator('.menu button', { hasText: 'silencios' }).click(); await until('cut', async () => await page.locator('.clip').count() === 2, 30000);
+  await page.locator('.clip').first().click(); await page.locator('.speed').selectOption('2'); const id = (await list())[0].id, p = await until('speed', async () => { const v = await call(page, 'lib:json', id, 'video.json'); return v.clips[0].speed === 2 && v; });
+  // Playing goes on from the fast clip to the next one.
+  await page.keyboard.press('Home'); await page.locator('.controls .primary').click(); const clock = async () => { const [, m, s] = /(\d+):([\d.]+)/.exec(await page.locator('.time').textContent()); return m * 60 + +s; }; await sleep(1200); await snap('playing'); const half = await clock(); if (half < .4) throw new Error(`the clock is at ${half}`); await until('second clip', async () => await clock() > (p.clips[0].out - p.clips[0].in) / 2 + .5); await page.locator('.controls .primary').click();
+  const want = p.clips.reduce((a, c) => a + (c.out - c.in) / (c.speed ?? 1), 0), n = (await list()).length; if (want > 9) throw new Error(`length ${want}`);
+  await page.locator('.bar .primary').click(); await snap('export-captions'); await page.locator('dialog button', { hasText: 'en la biblioteca' }).click(); const i = await until('export', async () => { const l = await list(); return l.length > n && !await page.locator('dialog').count() && l[0]; }, 90000);
+  await sleep(500); await snap('exported');
+  const got = await page.evaluate(async id => {
+    const v = document.createElement('video'); v.crossOrigin = 'anonymous'; v.src = `zarpa://lib/${id}/video.mp4`; await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('unreadable')); });
+    const a = await new OfflineAudioContext(1, 48000, 48000).decodeAudioData(await (await fetch(v.src)).arrayBuffer()), d = a.getChannelData(0), loud = Math.sqrt(d.reduce((s, x) => s + x * x, 0) / d.length);
+    v.currentTime = 1; await new Promise(ok => { v.onseeked = ok; }); const c = document.createElement('canvas'), q = c.getContext('2d'); c.width = v.videoWidth; c.height = v.videoHeight; q.drawImage(v, 0, 0);
+    // The plate of the caption, at the bottom of the picture.
+    const px = q.getImageData(0, Math.round(c.height * .9), c.width, 1).data; let dark = 0; for (let k = 0; k < px.length; k += 4) if (px[k] + px[k + 1] + px[k + 2] < 220) dark++;
+    return { d: v.duration, sound: a.duration, loud, dark: dark / c.width };
+  }, i.id);
+  console.log('    ', JSON.stringify({ want, ...got })); if (Math.abs(got.d - want) > .4 || Math.abs(got.sound - want) > .4 || got.loud < .01 || got.dark < .1) throw new Error('unexpected video');
 });
 await step('library search, tags and view', async () => {
   await back(); await nav('Biblioteca'); await page.waitForSelector('.card'); await sleep(500); await snap('library');

@@ -30,7 +30,7 @@ Resultado esperado: `✓ Logged in to github.com account <tu usuario>`. Si no ap
 
 ```powershell
 $Repo   = 'isramorante-balrog/WaterMirror-Capture'
-$Tag    = 'v1.2.0'
+$Tag    = 'v1.3.0'
 $Folder = Join-Path $HOME 'Downloads' "watermirror-$Tag"
 New-Item -ItemType Directory -Path $Folder -Force | Out-Null
 gh release download $Tag --repo $Repo --pattern '*win-x64.exe' --pattern 'SHA256SUMS.txt' --dir $Folder
@@ -83,9 +83,9 @@ $App = (Get-ChildItem "$env:LOCALAPPDATA\Programs\*\WaterMirror Capture.exe" | S
 
 | Parámetro | Significado | Valores |
 |---|---|---|
-| `--capture` | Tipo de captura | `all`, `region`, `window`, `full`, `last`, `multi`, `freehand`, `scroll`, `panoramic`, `text`, `color`, `timelapse`, `steps`, `video` |
+| `--capture` | Tipo de captura | `all`, `region`, `window`, `full`, `last`, `multi`, `freehand`, `scroll`, `panoramic`, `text`, `color`, `timelapse`, `steps`, `video`, `code` |
 | `--delay` | Segundos de espera | Un número. Sin él, captura al momento |
-| `--after` | Qué hacer con el resultado | `editor`, `clipboard`, `file`, `library` |
+| `--after` | Qué hacer con el resultado | `editor`, `clipboard`, `file`, `library`, `pin` (la deja encima de todo) |
 
 Resultado esperado: a los tres segundos aparece una captura nueva en *Biblioteca*. Sirve también en el Programador de tareas.
 
@@ -98,6 +98,31 @@ Resultado esperado: a los tres segundos aparece una captura nueva en *Biblioteca
 **2.4 Compartir una imagen con datos privados.** Usa *Texto*, *Ocultar datos sensibles*, y revisa el resultado.
 
 > **STOP & VERIFY:** confirma a simple vista que todos los datos quedaron tapados antes de compartir. La detección es automática y puede dejar pasar alguno. Comparte la imagen, no el proyecto `.zarpa`, que conserva el original.
+
+**2.4.1 Subtítulos.** Abre un video y pulsa *Subtítulos*.
+
+1. La primera vez pulsa *Descargar* (154 MB, una sola vez; ocupa 207 MB). Resultado esperado: al terminar aparece *Generar subtítulos*. Si la descarga llega dañada, WaterMirror Capture lo avisa y no la usa.
+2. Elige *Idioma hablado* y *Subtítulos en*, y pulsa *Generar subtítulos*. Resultado esperado: una lista con el minuto y el texto de cada frase.
+3. Corrige lo que haga falta escribiendo sobre la lista.
+4. *Exportar* los escribe en la imagen; *Guardar* los saca como SRT, WebVTT o texto.
+
+> **STOP & VERIFY:** confirma que los nombres propios y los números están bien escritos antes de exportar. El reconocimiento es automático y puede equivocarse.
+
+Para comprobar los archivos del reconocimiento (Windows):
+
+```powershell
+Get-ChildItem "$env:APPDATA\Zarpa\speech\canary-180m" | Select-Object Name, Length
+```
+
+Resultado esperado: `encoder.onnx`, `decoder.onnx` y `tokens.txt`. La carpeta conserva el nombre anterior de la aplicación a propósito.
+
+**2.4.2 Mejorar un video.** *Mejorar* ofrece *Zoom automático en los clics*, *Añadir zoom aquí* y *Quitar silencios*. Con una parte elegida aparece su velocidad. Todo se deshace con `Ctrl+Z` y el original no cambia.
+
+> **STOP & VERIFY:** reproduce el resultado antes de exportar: *Quitar silencios* también elimina los momentos en los que solo se ve algo en pantalla.
+
+**2.4.3 Mostrar atajos.** Se activa en la ventana de *Grabar video*. Solo salen combinaciones y teclas especiales; lo que escribes no.
+
+**2.4.4 Fijar una captura.** *Fijar en pantalla*, desde el inicio o desde *Compartir*. La rueda cambia el tamaño, `Ctrl` y la rueda la opacidad, las flechas la mueven y `Esc` la quita. El icono de la bandeja las quita todas.
 
 | Problema | Qué revisar |
 |---|---|
@@ -178,7 +203,7 @@ npm run check
 $LASTEXITCODE
 ```
 
-Resultado esperado: `Test Files 1 passed`, `Tests 12 passed` y `0`.
+Resultado esperado: `Test Files 2 passed`, `Tests 22 passed` y `0`.
 
 **5.2 Aplicación real**
 
@@ -188,9 +213,9 @@ npm run test:e2e
 $LASTEXITCODE
 ```
 
-Abre la aplicación, captura, edita, graba y exporta por su cuenta durante un minuto. No muevas el ratón mientras tanto. Usa una carpeta temporal, no tu biblioteca. En Linux sin pantalla hacen falta `xvfb-run`, `openbox` y `xcompmgr`, como en `.github/workflows/ci.yml`.
+Abre la aplicación, captura, edita, graba y exporta por su cuenta durante unos tres minutos. Descarga el reconocimiento de voz (154 MB) a la carpeta temporal. No muevas el ratón mientras tanto. Usa una carpeta temporal, no tu biblioteca. En Linux sin pantalla hacen falta `xvfb-run`, `openbox` y `xcompmgr`, como en `.github/workflows/ci.yml`.
 
-Resultado esperado: 26 líneas que empiezan con `ok`, ninguna con `FAIL`, y `0`.
+Resultado esperado: 32 líneas que empiezan con `ok`, ninguna con `FAIL`, y `0`.
 
 ```text
 ok   scrolling capture (5903 ms)
@@ -212,7 +237,7 @@ npm run test:packaged -- $Exe.FullName
 
 `npm run dist` usa `--publish never`, así que nunca sube nada. El argumento de `test:packaged` es el ejecutable: en Linux `release/linux-unpacked/zarpa`; en macOS `release/mac-arm64/WaterMirror Capture.app/Contents/MacOS/WaterMirror Capture`.
 
-Resultado esperado: tres líneas `ok` y `version 1.2.0`.
+Resultado esperado: cuatro líneas `ok` y `version 1.3.0`.
 
 **5.4 Ensayo en los tres sistemas**
 
@@ -237,7 +262,7 @@ Resultado esperado: dos trabajos `build` y uno `mac` en verde, y los dos `publis
 **6.1 Subir el número de versión**
 
 ```powershell
-$Version = '1.2.0'
+$Version = '1.3.0'
 npm version $Version --no-git-tag-version
 git add package.json package-lock.json
 git commit -m "Version $Version"
@@ -276,16 +301,16 @@ Resultado esperado, con siete instaladores y la lista de huellas. Los dos `mac` 
 
 ```json
 {
-  "tag": "v1.2.0",
+  "tag": "v1.3.0",
   "draft": false,
   "files": [
-    "WaterMirror-Capture-1.2.0-linux-amd64.deb",
-    "WaterMirror-Capture-1.2.0-linux-x86_64.AppImage",
-    "WaterMirror-Capture-1.2.0-mac-arm64.dmg",
-    "WaterMirror-Capture-1.2.0-mac-x64.dmg",
-    "WaterMirror-Capture-1.2.0-win-arm64.exe",
-    "WaterMirror-Capture-1.2.0-win-x64.exe",
-    "WaterMirror-Capture-1.2.0-win-x64.zip",
+    "WaterMirror-Capture-1.3.0-linux-amd64.deb",
+    "WaterMirror-Capture-1.3.0-linux-x86_64.AppImage",
+    "WaterMirror-Capture-1.3.0-mac-arm64.dmg",
+    "WaterMirror-Capture-1.3.0-mac-x64.dmg",
+    "WaterMirror-Capture-1.3.0-win-arm64.exe",
+    "WaterMirror-Capture-1.3.0-win-x64.exe",
+    "WaterMirror-Capture-1.3.0-win-x64.zip",
     "SHA256SUMS.txt"
   ]
 }
@@ -321,4 +346,7 @@ gh release delete "v$Version" --repo $Repo --cleanup-tag
 | `src/renderer/engine/ocr.ts`, `src/shared/redact.ts` | Texto y datos sensibles | Pasos *recognize text*, *grab text*; `npm test` |
 | `src/shared/stitch.ts` | Unir capturas con desplazamiento | `npm test` |
 | `src/renderer/views/VideoEditor.tsx`, `engine/media.ts` | Editor de video, MP4 y GIF | Pasos *split, trim and export*, *gif* |
+| `src/main/speech.ts`, `src/main/native/speech.ts`, `src/renderer/views/Captions.tsx` | Reconocimiento de voz y subtítulos | Pasos *captions*, *write the captions* |
+| `src/shared/timeline.ts`, `stretch.ts` | Cortes, velocidad, zoom y silencios | `npm test`; pasos *zoom*, *silences* |
+| `src/main/pin.ts`, `src/renderer/engine/codes.ts` | Capturas fijadas y códigos QR | Pasos *pin a capture*, *read a QR code* |
 | `electron-builder.yml`, `scripts/archs.mjs` | Instaladores | `npm run test:packaged` |

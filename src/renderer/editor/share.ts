@@ -1,4 +1,4 @@
-import { ClipboardCopy, Cloud, ExternalLink, FileDown, FileText, FolderDown, Mail, Printer, Presentation } from 'lucide-react';
+import { ClipboardCopy, Cloud, ExternalLink, FileDown, FileText, FolderDown, Mail, Pin, Printer, Presentation } from 'lucide-react';
 import { t } from '../../shared/i18n';
 import { fileName } from '../../shared/names';
 import type { Doc, Item, Settings } from '../../shared/types';
@@ -29,6 +29,7 @@ export function shareEntries(o: { item: Item; settings: Settings; get: () => Pro
   return [
     { label: t('Copiar imagen', 'Copy image'), icon: ClipboardCopy, hint: 'Ctrl+C', run: () => run(copyImage(o.get())) },
     { label: t(`Guardar en ${s.exportDir.split(/[\\/]/).pop()}`, `Save to ${s.exportDir.split(/[\\/]/).pop()}`), icon: FolderDown, hint: 'Ctrl+S', run: () => run(quickSave(o.get(), item, s)) },
+    { label: t('Fijar en pantalla', 'Pin to screen'), icon: Pin, run: () => run((async () => { const c = await o.get(); await call('pin:add', await pngOf(c), c.width, c.height, item.id, false); })()) },
     { head: t('Guardar como', 'Save as') },
     ...(['png', 'jpg', 'webp', 'pdf'] as const).map(e => ({ label: e.toUpperCase(), icon: FileDown, run: () => save(e) })),
     ...(o.project ? [{ label: t('Proyecto editable (.zarpa)', 'Editable project (.zarpa)'), icon: FileDown, run: () => run((async () => { const { doc, assets } = await o.project!(), p = await call<string | null>('save', name, ['zarpa'], await pack(item, doc, assets), 'ask'); if (p) saved(p); })()) }] : []),

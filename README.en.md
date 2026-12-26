@@ -14,14 +14,17 @@
 | **Editor** | Arrows, callouts, numbered steps, shapes, stamps, highlighter, magnifier, spotlight, blur, crop, cut out, erase, fill and move elements |
 | **Privacy** | Finds emails, phones, cards, keys and IP addresses and hides them. *Simplify* turns text into bars for manuals |
 | **Finish** | Shadow, corners, border, torn or faded edges and backgrounds. Saved styles and your brand palette |
-| **Video** | Screen or region, microphone, computer sound, camera on top or full screen, blurred background, highlighted clicks and drawing while you record |
-| **Video editor** | Split, trim, join clips and images, mute, narrate, and export to MP4 or GIF |
+| **Pin** | Keep a capture on top of every window, at the scale and opacity you want |
+| **Codes** | Read QR codes and barcodes from the screen |
+| **Video** | Screen or region, microphone, computer sound, camera on top or full screen, blurred background, highlighted clicks, visible keyboard shortcuts and drawing while you record |
+| **Video editor** | Split, trim, join clips and images, change the speed, remove silences, zoom automatically on clicks, mute, narrate, and export to MP4 or GIF |
+| **Captions** | Written from the voice, offline, in Spanish, English, French or German, with translation to and from English. On the picture, or as SRT, WebVTT and text |
 | **Guides** | One capture per click, with a title. Export to Word, PDF, web, Markdown or a single image |
 | **Templates and batch** | Six layouts to combine captures, and the same change on many images at once |
 | **Library** | Everything is saved. Search, tags, favourites and filter by program |
 | **Share** | PNG, JPG, WebP, PDF, editable project, Word, PowerPoint, email, printer and your Drive, OneDrive or Dropbox folders |
 
-No account, telemetry, ads or paid version. WaterMirror Capture checks once a day for a new version and shows a button to download it; you can turn it off. The language is changed in *Ajustes* (Settings).
+No account, telemetry, ads or paid version. WaterMirror Capture checks once a day for a new version and shows a button to download it; you can turn it off. Speech recognition is downloaded once (154 MB), when you ask for it. The language is changed in *Ajustes* (Settings).
 
 ## Install
 
@@ -30,7 +33,9 @@ Get the file for your system from [Releases](https://github.com/isramorante-balr
 ## Not there yet
 
 - Nothing is uploaded: no share links, comments or team collections. Save to your synced folder instead.
-- No AI captions or chapters, and no virtual printer (open the document as a PDF).
+- Captions are automatic: check names and technical words. No chapters.
+- Automatic zoom needs a video recorded with this version or later. On others you add it by hand.
+- No virtual printer (open the document as a PDF).
 - *Remove background* works by colour: good for flat backgrounds, not for photographs.
 - *Email*, *Word* and *PowerPoint* open the program and leave the image in the clipboard to paste.
 - No computer sound on Linux. On Wayland the system asks for permission and some automatic captures are not available.

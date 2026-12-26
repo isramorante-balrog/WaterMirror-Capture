@@ -37,6 +37,7 @@ export const current = () => target;
 export const active = () => !!panel;
 export const windows = () => [panel, frame].filter((w): w is BrowserWindow => !!w && !w.isDestroyed());
 const onMouse = (kind: 'down' | 'up') => (button: string) => send(panel, 'mouse', kind, button, here());
+const keys = (k: string[]) => send(panel, 'keys', k);
 const down = onMouse('down'), up = onMouse('up');
 /** Pointer in pixels of the recorded area. */
 function here(): Point {
@@ -54,7 +55,7 @@ export function start(t: RecordTarget, closed: () => void) {
   frame.setAlwaysOnTop(true, 'screen-saver');
   frame.setIgnoreMouseEvents(true);
   frame.once('ready-to-show', () => frame?.showInactive());
-  const w = 660, h = 292;
+  const w = 660, h = 330;
   let y = r.y + r.h + 12;
   if (y + h > a.y + a.height) y = r.y - h - 12 >= a.y ? r.y - h - 12 : a.y + a.height - h - 12;
   const x = Math.min(Math.max(a.x + 8, r.x + r.w / 2 - w / 2), a.x + a.width - w - 8);
@@ -64,12 +65,12 @@ export function start(t: RecordTarget, closed: () => void) {
   panel.once('ready-to-show', () => panel?.show());
   panel.on('closed', () => { panel = null; track(false); frame?.destroy(); frame = null; target = null; closed(); });
 }
-export function track(on: boolean) {
+export function track(on: boolean, shortcuts = false) {
   if (timer) clearInterval(timer);
   timer = null;
-  mouse.off('down', down); mouse.off('up', up);
-  if (on) { timer = setInterval(() => send(panel, 'pointer', here()), 16); mouse.on('down', down); mouse.on('up', up); }
-  void native.watch(on);
+  mouse.off('down', down); mouse.off('up', up); mouse.off('keys', keys);
+  if (on) { timer = setInterval(() => send(panel, 'pointer', here()), 16); mouse.on('down', down); mouse.on('up', up); mouse.on('keys', keys); }
+  void native.watch(on, shortcuts);
 }
 export function draw(tool: string | null, color: string) {
   if (!frame) return;

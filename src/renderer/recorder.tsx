@@ -1,4 +1,4 @@
-import { ArrowUpRight, Camera, Eraser, GripHorizontal, Mic, MousePointerClick, Pause, PenLine, Play, Square, SquareDashed, Trash2, Undo2, Volume2, X, CircleDot, Maximize2, Hash } from 'lucide-react';
+import { ArrowUpRight, Camera, Eraser, GripHorizontal, Mic, MousePointerClick, Pause, PenLine, Play, Square, SquareDashed, Trash2, Undo2, Volume2, X, CircleDot, Maximize2, Hash, Keyboard } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { t, setLang } from '../shared/i18n';
@@ -51,7 +51,7 @@ function App({ settings, target }: { settings: Settings; target: RecordTarget })
   const start = async () => {
     setState('count'); await call('rec:resize', 74);
     for (let i = o.countdown; i > 0; i--) { setN(i); await new Promise(r => setTimeout(r, 1000)); }
-    try { await rec.current!.start(); setState('on'); } catch (e) { setError(why(e)); setState('setup'); await call('rec:resize', 292); }
+    try { await rec.current!.start(); setState('on'); } catch (e) { setError(why(e)); setState('setup'); await call('rec:resize', 330); }
   };
   const pick = (name: string | null, c = color) => { setTool(name); setColor(c); void call('rec:draw', name, c); };
   const discard = async () => { ending.current = true; await rec.current!.discard(); await call('rec:close'); };
@@ -83,6 +83,7 @@ function App({ settings, target }: { settings: Settings; target: RecordTarget })
         {row(Camera, t('Cámara', 'Camera'), o.cam, cam => set({ cam }), <select aria-label={t('Cámara', 'Camera')} value={o.camId} onChange={e => set({ camId: e.target.value })}><option value="">{t('Predeterminada', 'Default')}</option>{cams.filter(m => m.deviceId).map(m => <option key={m.deviceId} value={m.deviceId}>{m.label}</option>)}</select>)}
         {o.cam && <div className="row cam"><Seg label={t('Forma', 'Shape')} value={o.camShape} set={camShape => set({ camShape })} options={[{ v: 'circle', label: '●' , title: t('Círculo', 'Circle') }, { v: 'rounded', label: '▢', title: t('Redondeada', 'Rounded') }, { v: 'square', label: '▭', title: t('Rectángulo', 'Rectangle') }]} /><Seg label={t('Esquina', 'Corner')} value={o.camCorner} set={camCorner => set({ camCorner })} options={[{ v: 'tl', label: '↖', title: t('Arriba a la izquierda', 'Top left') }, { v: 'tr', label: '↗', title: t('Arriba a la derecha', 'Top right') }, { v: 'bl', label: '↙', title: t('Abajo a la izquierda', 'Bottom left') }, { v: 'br', label: '↘', title: t('Abajo a la derecha', 'Bottom right') }]} /><input type="range" aria-label={t('Tamaño de la cámara', 'Camera size')} min={12} max={45} value={o.camSize} onChange={e => set({ camSize: +e.target.value })} /><button type="button" className={`src${o.camBlur ? ' on' : ''}`} aria-pressed={o.camBlur} onClick={() => set({ camBlur: !o.camBlur })}>{t('Fondo borroso', 'Blur background')}</button></div>}
         {row(MousePointerClick, t('Resaltar clics', 'Highlight clicks'), o.clicks, clicks => set({ clicks }), <button type="button" className={`src${o.highlight ? ' on' : ''}`} aria-pressed={o.highlight} onClick={() => set({ highlight: !o.highlight })}>{t('Halo del puntero', 'Pointer halo')}</button>)}
+        {row(Keyboard, t('Mostrar atajos', 'Show shortcuts'), o.keys, keys => set({ keys }), <span className="hint">{t('Lo que escribes no sale', 'What you type is not shown')}</span>)}
       </div>
     </main>
     <footer>{error ? <span className="err" role="alert">{error}</span> : <span className="grow">{t('Esta barra no sale en el video', 'This bar does not appear in the video')}</span>}

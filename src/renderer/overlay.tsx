@@ -41,7 +41,7 @@ void (async () => {
     all: t('Arrastra una región, haz clic en una ventana o pulsa Enter para toda la pantalla', 'Drag a region, click a window or press Enter for the whole screen'),
     region: t('Arrastra la región que quieres capturar', 'Drag the region you want to capture'), window: t('Haz clic en la ventana', 'Click the window'),
     multi: t('Arrastra varias regiones y pulsa Enter', 'Drag several regions and press Enter'), freehand: t('Dibuja el contorno', 'Draw the outline'),
-    text: t('Arrastra sobre el texto que quieres copiar', 'Drag over the text you want to copy'), color: t('Haz clic para copiar el color', 'Click to copy the colour'),
+    text: t('Arrastra sobre el texto que quieres copiar', 'Drag over the text you want to copy'), code: t('Arrastra sobre el código QR o de barras', 'Drag over the QR code or barcode'), color: t('Haz clic para copiar el color', 'Click to copy the colour'),
     scroll: t('Elige la zona que se desplaza', 'Choose the area that scrolls'), panoramic: t('Elige la zona que vas a desplazar', 'Choose the area you will scroll'), video: t('Elige qué grabar: región, ventana o Enter para toda la pantalla', 'Choose what to record: region, window or Enter for the whole screen'),
     timelapse: t('Elige la región que se va a repetir', 'Choose the region to repeat'),
   };
@@ -55,7 +55,7 @@ void (async () => {
     const q = px(clip(r));
     if (adjustable) { await send({ action: mode, rect: q, ...picked }); return; }
     const png = await picture(c => c.drawImage(shot, -q.x, -q.y), q.w, q.h);
-    await send({ action: mode === 'text' ? 'text' : 'image', rect: q, png, w: q.w, h: q.h, ...picked });
+    await send({ action: mode === 'text' || mode === 'code' ? mode : 'image', rect: q, png, w: q.w, h: q.h, ...picked });
   };
   const acceptMany = async () => {
     if (!many.length) return;
@@ -73,7 +73,7 @@ void (async () => {
   const full = (): Rect => ({ x: 0, y: 0, w: view.w, h: view.h });
   const hovered = () => {
     if (ctrl && element) return { r: element, w: null };
-    if (regionOnly || mode === 'color' || mode === 'text' || init.size) return null;
+    if (regionOnly || mode === 'color' || mode === 'text' || mode === 'code' || init.size) return null;
     const w = init.windows.find(v => at.x >= v.x && at.y >= v.y && at.x < v.x + v.w && at.y < v.y + v.h);
     return w ? { r: clip(w), w } : { r: full(), w: null };
   };

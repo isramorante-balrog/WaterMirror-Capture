@@ -14,14 +14,17 @@
 | **Editor** | Flechas, globos, pasos numerados, formas, sellos, resaltador, lupa, foco, desenfoque, recorte, cortar una franja, borrar, rellenar y mover elementos |
 | **Privacidad** | Encuentra correos, teléfonos, tarjetas, claves e IP y los tapa. *Simplificar* cambia el texto por barras para manuales |
 | **Acabados** | Sombra, esquinas, borde, orillas rotas o difusas y fondos. Estilos guardados y paleta con los colores de tu marca |
-| **Video** | Pantalla o región, micrófono, sonido del equipo, cámara encima o a pantalla completa, fondo borroso, clics resaltados y dibujar mientras grabas |
-| **Editor de video** | Dividir, recortar, unir clips e imágenes, silenciar, narrar encima y exportar a MP4 o GIF |
+| **Fijar** | Deja una captura siempre encima de las demás ventanas, a la escala y opacidad que quieras |
+| **Códigos** | Lee códigos QR y de barras de la pantalla |
+| **Video** | Pantalla o región, micrófono, sonido del equipo, cámara encima o a pantalla completa, fondo borroso, clics resaltados, atajos de teclado visibles y dibujar mientras grabas |
+| **Editor de video** | Dividir, recortar, unir clips e imágenes, cambiar la velocidad, quitar silencios, zoom automático en los clics, silenciar, narrar encima y exportar a MP4 o GIF |
+| **Subtítulos** | Se escriben solos a partir de la voz, sin internet, en español, inglés, francés o alemán, con traducción al inglés y desde el inglés. En la imagen o en SRT, WebVTT y texto |
 | **Guías** | Una captura en cada clic, con su título. Salen en Word, PDF, web, Markdown o una sola imagen |
 | **Plantillas y lotes** | Seis diseños para juntar capturas, y el mismo cambio en muchas imágenes a la vez |
 | **Biblioteca** | Todo se guarda solo. Búsqueda, etiquetas, favoritos y filtro por programa |
 | **Compartir** | PNG, JPG, WebP, PDF, proyecto editable, Word, PowerPoint, correo, impresora y tus carpetas de Drive, OneDrive o Dropbox |
 
-No hay cuenta, telemetría, anuncios ni versión de pago. WaterMirror Capture consulta una vez al día si hay una versión nueva y te avisa con un botón para descargarla; se apaga en *Ajustes*.
+No hay cuenta, telemetría, anuncios ni versión de pago. WaterMirror Capture consulta una vez al día si hay una versión nueva y te avisa con un botón para descargarla; se apaga en *Ajustes*. El reconocimiento de voz se descarga una sola vez (154 MB), cuando lo pides.
 
 ![Seleccionar una región](docs/img/captura.png)
 
@@ -53,7 +56,8 @@ Se cambian en *Ajustes*. Si Windows 11 abre Recortes con `Impr Pant`, apágalo e
 ## Lo que todavía no hace
 
 - No sube nada a internet: no hay enlaces para compartir, comentarios ni colecciones en equipo. Para eso guarda en tu carpeta de Drive, OneDrive o Dropbox.
-- No genera subtítulos ni capítulos con IA.
+- Los subtítulos son automáticos: revisa nombres propios y palabras técnicas. No genera capítulos.
+- El zoom automático necesita un video grabado con esta versión o una posterior. En los demás se añade a mano.
 - No instala una impresora virtual. Para capturar un documento, ábrelo como PDF.
 - *Quitar fondo* funciona por color: va bien con fondos lisos, no con fotografías.
 - *Correo*, *Word* y *PowerPoint* abren el programa y dejan la imagen en el portapapeles para pegarla.
@@ -70,7 +74,7 @@ npm run test:e2e  # la aplicación real: captura, edita, graba y exporta
 npm run dist      # instaladores en release/
 ```
 
-Electron, TypeScript y React, con [Mediabunny](https://github.com/Vanilagy/mediabunny), [Tesseract.js](https://github.com/naptha/tesseract.js), [MediaPipe](https://github.com/google-ai-edge/mediapipe) y [Koffi](https://koffi.dev). Consulta [CONTRIBUTING.md](CONTRIBUTING.md).
+Electron, TypeScript y React, con [Mediabunny](https://github.com/Vanilagy/mediabunny), [Tesseract.js](https://github.com/naptha/tesseract.js), [MediaPipe](https://github.com/google-ai-edge/mediapipe), [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) y [Koffi](https://koffi.dev). Consulta [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Licencia [MIT](LICENSE). Componentes de terceros en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). WaterMirror Capture es un proyecto independiente con diseño y código propios. No tiene relación con TechSmith; Snagit es una marca de TechSmith Corporation.
 

@@ -1,8 +1,9 @@
 import koffi from 'koffi';
 import type { NativeWindow, Point } from '../../shared/types';
-import type { CursorImage, ElementInfo, NativeApi } from './api';
+import { LETTERS, shortcut, type CursorImage, type ElementInfo, type NativeApi } from './api';
 
 type P = bigint;
+const VK: Record<string, number> = { Enter: 13, Esc: 27, Tab: 9, Backspace: 8, Delete: 46, Insert: 45, Home: 36, End: 35, PageUp: 33, PageDown: 34, Left: 37, Up: 38, Right: 39, Down: 40, Space: 32, ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`F${i + 1}`, 112 + i])), ...Object.fromEntries(LETTERS.map(c => [c, c.charCodeAt(0)])) };
 export function windows(): NativeApi {
   const user = koffi.load('user32.dll'), gdi = koffi.load('gdi32.dll'), dwm = koffi.load('dwmapi.dll'), kernel = koffi.load('kernel32.dll'), ole = koffi.load('ole32.dll'), aut = koffi.load('oleaut32.dll');
   koffi.struct('POINT', { x: 'long', y: 'long' });
@@ -165,6 +166,7 @@ export function windows(): NativeApi {
       const swap = GetSystemMetrics(23) !== 0, l = GetAsyncKeyState(1) & 0x8000 ? 1 : 0, r = GetAsyncKeyState(2) & 0x8000 ? 1 : 0;
       return swap ? r | l << 1 : l | r << 1;
     },
+    keys: () => { const d = (k: number) => (GetAsyncKeyState(k) & 0x8000) !== 0; return shortcut({ ctrl: d(17), alt: d(18), shift: d(16), meta: d(91) || d(92), altgr: d(0xA5) }, n => d(VK[n])); },
     position: () => { const p = {} as Point; return GetCursorPos(p) ? { x: p.x, y: p.y } : null; },
   };
 }

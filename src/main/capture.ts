@@ -17,6 +17,7 @@ export interface Host {
   hide(): Promise<() => void>;
   opened(item: Item, after: AfterCapture): void;
   text(png: Uint8Array): void;
+  code(png: Uint8Array): void;
   record(target: RecordTarget): void;
   webcam(): void;
   notify(text: string): void;
@@ -225,6 +226,13 @@ async function steps() {
 
 let busy = false;
 export const isBusy = () => busy;
+/** Where the last capture was on the screen, in units of the system. */
+export function lastPlace(): Rect | null {
+  const d = last && screen.getAllDisplays().find(x => x.id === last!.display);
+  if (!d) return null;
+  const k = d.bounds.width / pixels(d).width, r = last!.rect;
+  return { x: d.bounds.x + r.x * k, y: d.bounds.y + r.y * k, w: r.w * k, h: r.h * k };
+}
 export async function capture(req: CaptureRequest): Promise<Item | null> {
   if (busy) { settle?.(null); return null; }
   busy = true;
@@ -258,6 +266,7 @@ export async function capture(req: CaptureRequest): Promise<Item | null> {
       return null;
     }
     if (r.action === 'text') { host.text(r.png!); return null; }
+    if (r.action === 'code') { host.code(r.png!); return null; }
     if (r.action === 'scroll' || r.action === 'panoramic') {
       const f = await scrolling(d, r.rect, req.axis ?? 'y', r.action === 'scroll');
       if (f) item = store({ png: png(f), w: f.w, h: f.h }, meta);

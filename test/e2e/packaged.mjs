@@ -1,7 +1,7 @@
 // Checks an installed or unpacked build: node test/e2e/packaged.mjs <path to the executable>
 // The released app refuses the Node inspector, so it is driven through Chromium's own port instead.
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,6 +26,12 @@ await step('full screen capture', async () => { await call(page, 'capture', { mo
 await step('text recognition', async () => {
   const text = await page.evaluate(async () => { const c = document.createElement('canvas'); c.width = 500; c.height = 80; const q = c.getContext('2d'); q.fillStyle = '#fff'; q.fillRect(0, 0, 500, 80); q.fillStyle = '#111'; q.font = '24px sans-serif'; q.fillText('Captura lista 2026', 20, 50); return (await window.zarpaTest.recognize(c)).map(l => l.text).join(' '); });
   if (!/lista 2026/.test(text)) throw new Error(text);
+});
+await step('speech recognition', async () => {
+  // The words of the test video, as sound for the recognizer.
+  const pcm = await page.evaluate(async b64 => { const a = await new OfflineAudioContext(1, 16000, 16000).decodeAudioData(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer); return [...Array(16000).fill(0), ...a.getChannelData(0).slice(0, 16000 * 5.5), ...Array(16000).fill(0)]; }, readFileSync(new URL('voice.mp4', import.meta.url)).toString('base64'));
+  await call(page, 'speech:get'); await until('model', async () => { const s = await call(page, 'speech:status'); if (s.error) throw new Error(s.error); return s.ready && !s.stage; }, 110000);
+  await call(page, 'speech:open', 'es', 'es'); const said = await page.evaluate(p => window.zarpa.call('speech:text', Float32Array.from(p)), pcm); await call(page, 'speech:close'); console.log('     ', said); if (!/tutorial/.test(said)) throw new Error(said);
 });
 if (errors.length) { console.log('page errors:', errors); process.exitCode = 1; }
 console.log(`version ${await call(page, 'app:info').then(i => i.version)}`);

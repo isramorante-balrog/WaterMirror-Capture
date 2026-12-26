@@ -3,14 +3,16 @@ import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { t } from '../shared/i18n';
 import { fileName, isId } from '../shared/names';
-import type { AfterCapture, CaptureMode, CaptureRequest, Doc, Item, OverlayResult, Settings, Update } from '../shared/types';
+import type { AfterCapture, CaptureMode, CaptureRequest, Doc, Item, OverlayResult, Settings, SpeechLang, Update } from '../shared/types';
 import * as cap from './capture';
 import * as library from './library';
 import { native } from './native/client';
+import * as pin from './pin';
 import { registerScheme, serve } from './protocol';
 import * as rec from './record';
 import { saveSettings, settings, writeSafe } from './settings';
 import * as share from './share';
+import * as speech from './speech';
 import { check, watchUpdates } from './update';
 import { open, send } from './windows';
 
@@ -57,7 +59,7 @@ function createMain() {
 function quit() {
   if (quitting) return;
   quitting = true;
-  const end = () => { rec.close(); native.stop(); share.cleanTemp(); app.exit(0); };
+  const end = () => { rec.close(); native.stop(); speech.cancel(); speech.close(); share.cleanTemp(); app.exit(0); };
   if (!ready || !main) { end(); return; }
   flushed = end; tell('flush');
   setTimeout(end, 4000);
@@ -88,6 +90,7 @@ function trayMenu() {
     { label: t('Abrir WaterMirror Capture', 'Open WaterMirror Capture'), click: showMain },
     { type: 'separator' },
     ...settings().presets.map(p => ({ label: p.name, accelerator: p.hotkey || undefined, registerAccelerator: false, click: () => void run(p) })),
+    ...(pin.count() ? [{ type: 'separator' as const }, { label: t('Quitar las capturas fijadas', 'Remove pinned captures'), click: pin.closeAll }] : []),
     { type: 'separator' },
     { label: t('Salir', 'Quit'), click: quit },
   ]));
@@ -107,6 +110,7 @@ cap.setHost({
     return () => main?.show();
   },
   opened: (item, after) => { if (after === 'editor') showMain(); tell('captured', item, after); },
+  code: data => { showMain(); tell('code', data); },
   text: data => { showMain(); tell('text', data); },
   record: target => rec.start(target, () => { if (!quitting) showMain(); }),
   webcam: () => { showMain(); tell('webcam'); },
@@ -120,7 +124,7 @@ const pick = (files: string[]): Pick[] => files.filter(f => existsSync(f)).map(f
   const ext = path.extname(f).slice(1).toLowerCase();
   return { name: path.basename(f, path.extname(f)), ext, path: f, data: VIDEOS.includes(ext) ? undefined : new Uint8Array(readFileSync(f)) };
 });
-const EXPORT_TYPES: Record<string, string> = { png: 'PNG', jpg: 'JPEG', webp: 'WebP', pdf: 'PDF', gif: 'GIF', mp4: 'MP4', webm: 'WebM', html: 'HTML', md: 'Markdown', docx: 'Word', zarpa: 'WaterMirror Capture', txt: 'TXT', json: 'JSON' };
+const EXPORT_TYPES: Record<string, string> = { png: 'PNG', jpg: 'JPEG', webp: 'WebP', pdf: 'PDF', gif: 'GIF', mp4: 'MP4', webm: 'WebM', html: 'HTML', md: 'Markdown', docx: 'Word', zarpa: 'WaterMirror Capture', srt: 'SubRip', vtt: 'WebVTT', txt: 'TXT', json: 'JSON' };
 async function askPath(name: string, exts: string[]) {
   const s = settings();
   const r = await dialog.showSaveDialog(main!, { defaultPath: path.join(s.exportDir, `${name}.${exts[0]}`), filters: exts.map(e => ({ name: EXPORT_TYPES[e] ?? e, extensions: [e] })) });
@@ -167,6 +171,22 @@ const api: Api = {
   'overlay:done': (w, r: OverlayResult | null) => { if (r?.color) void clipboard.writeText(r.color); cap.overlayDone(w.id, r); if (r?.color) notify(t(`Color ${r.color} copiado`, `Color ${r.color} copied`)); },
   'hud:state': () => cap.hudState(),
   'hud:stop': () => cap.stop(),
+
+  'pin:add': (_w, png: Uint8Array, w: number, h: number, id: string, here: boolean) => pin.add(png, w, h, id, here ? cap.lastPlace() : null),
+  'pin:get': w => pin.get(w.id),
+  'pin:move': (w, dx: number, dy: number) => pin.move(w.id, dx, dy),
+  'pin:zoom': (w, by: number, x: number, y: number) => pin.zoom(w.id, by, x, y),
+  'pin:fade': (w, v: number) => pin.fade(w.id, v),
+  'pin:edit': (_w, id: string) => { if (library.get(id)) { showMain(); tell('open', id); } },
+  'pin:close': w => pin.close(w.id),
+
+  'speech:status': () => speech.status(),
+  'speech:get': () => { void speech.download(s => tell('speech', s)); },
+  'speech:cancel': () => speech.cancel(),
+  'speech:forget': () => speech.forget(),
+  'speech:open': (_w, from: SpeechLang, to: SpeechLang) => speech.open(from, to),
+  'speech:text': (_w, pcm: Float32Array) => speech.text(pcm),
+  'speech:close': () => speech.close(),
 
   'lib:list': () => library.list(),
   'lib:get': (_w, id: string) => library.get(id),
@@ -227,7 +247,7 @@ const api: Api = {
     const it = library.blank('video');
     return { id: it.id, out: rec.openOut(library.filePath(it.id, 'raw.mp4')) };
   },
-  'rec:track': (_w, on: boolean) => rec.track(on),
+  'rec:track': (_w, on: boolean, keys?: boolean) => rec.track(on, keys),
   'rec:draw': (_w, tool: string | null, color: string) => rec.draw(tool, color),
   'rec:frame': (_w, name: string, ...a: unknown[]) => rec.frameEvent(name, ...a),
   'rec:finish': (_w, id: string, info: Partial<Item>) => { const it = rec.finish(id, info); tell('captured', it, 'editor'); return it; },
@@ -253,12 +273,12 @@ ipcMain.on('drag', (e, id: string) => {
   e.sender.startDrag({ file, icon: existsSync(thumb) ? nativeImage.createFromPath(thumb).resize({ width: 96 }) : nativeImage.createFromPath(path.join(import.meta.dirname, '../renderer/icon.png')).resize({ width: 48 }) });
 });
 
-const MODES: CaptureMode[] = ['all', 'region', 'window', 'full', 'last', 'multi', 'freehand', 'scroll', 'panoramic', 'text', 'color', 'timelapse', 'steps', 'video', 'webcam'];
+const MODES: CaptureMode[] = ['all', 'region', 'window', 'full', 'last', 'multi', 'freehand', 'scroll', 'panoramic', 'text', 'color', 'timelapse', 'steps', 'video', 'webcam', 'code'];
 /** Command line: --capture=region --delay=3 --after=clipboard, and files to open. */
 function fromArgs(argv: string[]) {
   const arg = (n: string) => argv.find(a => a.startsWith(`--${n}=`))?.split('=')[1];
   const mode = arg('capture') as CaptureMode | undefined;
-  if (mode && MODES.includes(mode)) { void run({ mode, delay: Number(arg('delay')) || 0, after: ['editor', 'clipboard', 'file', 'library'].includes(arg('after') ?? '') ? arg('after') as AfterCapture : undefined }); return true; }
+  if (mode && MODES.includes(mode)) { void run({ mode, delay: Number(arg('delay')) || 0, after: ['editor', 'clipboard', 'file', 'library', 'pin'].includes(arg('after') ?? '') ? arg('after') as AfterCapture : undefined }); return true; }
   const files = argv.slice(1).filter(a => !a.startsWith('-') && [...IMAGES, ...VIDEOS, 'pdf', 'zarpa'].includes(path.extname(a).slice(1).toLowerCase()) && existsSync(a)).map(f => path.resolve(f));
   if (files.length) { files.forEach(allow); showMain(); tell('files', pick(files)); return true; }
   return false;
@@ -288,6 +308,7 @@ void app.whenReady().then(() => {
     }, () => cb({}));
   });
   createMain();
+  pin.onChange(trayMenu);
   applySettings();
   library.changes.on('change', () => tell('library'));
   screen.on('display-removed', () => rec.close());

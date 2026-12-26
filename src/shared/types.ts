@@ -1,8 +1,8 @@
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Point { x: number; y: number }
 
-export type CaptureMode = 'all' | 'region' | 'window' | 'full' | 'last' | 'multi' | 'freehand' | 'scroll' | 'panoramic' | 'text' | 'color' | 'timelapse' | 'steps' | 'video' | 'webcam';
-export type AfterCapture = 'editor' | 'clipboard' | 'file' | 'library';
+export type CaptureMode = 'all' | 'region' | 'window' | 'full' | 'last' | 'multi' | 'freehand' | 'scroll' | 'panoramic' | 'text' | 'color' | 'timelapse' | 'steps' | 'video' | 'webcam' | 'code';
+export type AfterCapture = 'editor' | 'clipboard' | 'file' | 'library' | 'pin';
 export interface CaptureRequest {
   mode: CaptureMode;
   delay?: number;
@@ -85,8 +85,17 @@ export interface GuideStep { id: string; image: string | null; w: number; h: num
 export interface Guide { v: 1; title: string; intro: string; steps: GuideStep[] }
 
 /** One piece of the video timeline. Images carry `dur`; videos carry `in` and `out`. */
-export interface Clip { id: string; src: string; kind: 'video' | 'image'; in: number; out: number; mute?: boolean }
-export interface VideoProject { v: 1; clips: Clip[]; narration?: string | null }
+export interface Clip { id: string; src: string; kind: 'video' | 'image'; in: number; out: number; mute?: boolean; speed?: number }
+/** A piece of the source that carries something. The source is the narration when `src` is empty, and then the time is the one of the timeline. */
+export interface Mark { id: string; src: string; from: number; to: number }
+export interface Caption extends Mark { text: string }
+/** Zoom level and the points it looks at, from 0 to 1 of the picture, each at its moment of the source. */
+export interface Zoom extends Mark { k: number; pts: { at: number; x: number; y: number }[] }
+/** A press of the mouse during the recording, with the same units. */
+export interface Click { t: number; x: number; y: number }
+export interface VideoProject { v: 1; clips: Clip[]; narration?: string | null; captions?: Caption[]; zooms?: Zoom[] }
+export type SpeechLang = 'es' | 'en' | 'fr' | 'de';
+export interface SpeechState { ready: boolean; size: number; stage?: 'download' | 'unpack'; progress?: number; error?: string }
 
 export type ItemType = 'image' | 'video' | 'guide';
 export interface Item {
@@ -125,6 +134,8 @@ export interface RecorderSettings {
   camBlur: boolean;
   highlight: boolean;
   clicks: boolean;
+  /** Shows shortcuts such as Ctrl C in the video. Plain typing is never shown. */
+  keys: boolean;
   countdown: number;
 }
 export interface Settings {
@@ -167,7 +178,7 @@ export interface OverlayInit {
   last: Rect | null;
 }
 export interface OverlayResult {
-  action: 'image' | 'text' | 'color' | 'video' | 'scroll' | 'panoramic' | 'timelapse';
+  action: 'image' | 'text' | 'code' | 'color' | 'video' | 'scroll' | 'panoramic' | 'timelapse';
   /** In physical pixels of the display. */
   rect: Rect;
   png?: Uint8Array;
