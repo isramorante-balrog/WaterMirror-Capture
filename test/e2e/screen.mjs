@@ -3,8 +3,8 @@ process.env.REAL = '1';
 const { call, failed, launch, sleep, step, until, windowOf } = await import('./driver.mjs');
 let app, page, errors, area;
 const list = () => call(page, 'lib:list');
-const begin = async extra => {
-  ({ app, page, errors } = await launch(undefined, extra));
+const begin = async (extra, args) => {
+  ({ app, page, errors } = await launch(undefined, extra, args));
   await app.evaluate(async ({ BrowserWindow, screen }) => { const a = screen.getPrimaryDisplay().workArea, w = globalThis.probe = new BrowserWindow({ x: a.x + 40, y: a.y + 40, width: 700, height: 500, alwaysOnTop: true }); await w.loadURL('data:text/html,<body style="margin:0;background:%23134e6f">'); });
   await sleep(800);
   area = await app.evaluate(({ screen }) => { const b = globalThis.probe.getContentBounds(), d = screen.getPrimaryDisplay().bounds; return { x: b.x - d.x, y: b.y - d.y }; });
@@ -50,12 +50,21 @@ await step('selection ready in advance', async () => {
   await (await windowOf(app, 'overlay.html')).keyboard.press('Escape').catch(() => {}); await sleep(1200);
 });
 await end();
+await begin({}, ['--hidden']);
+await step('opened by the system, in the background', async () => {
+  await sleep(1500);
+  const shown = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter(w => w.isVisible() && w.webContents.getURL().startsWith('zarpa')).length);
+  if (await shown()) throw new Error('a window is visible');
+  await call(page, 'capture', { mode: 'full', after: 'library' }); await until('item', async () => (await list()).length === 1);
+  if (await shown()) throw new Error('the window was opened');
+});
+await end();
 if (process.platform === 'win32') {
   // These machines have no HDR display. Windows can still give a normal desktop in the format of one, so the whole road is tested.
   await begin({ ZARPA_HDR: 'force' });
   console.log('     displays:', JSON.stringify(await call(page, 'native:screens')));
   await step('capture in the HDR format', async () => {
-    if (!(await call(page, 'native:screens')).length) throw new Error('no displays');
+    const d = await call(page, 'native:screens'); if (!d.length || !d[0].nits) throw new Error(`displays ${JSON.stringify(d)}`);
     const n = (await list()).length; await call(page, 'capture', { mode: 'full', after: 'library' });
     const i = await until('item', async () => { const l = await list(); return l.length > n && l[0]; });
     const px = await page.evaluate(async ({ id, x, y }) => { const m = new Image(); m.crossOrigin = 'anonymous'; m.src = `zarpa://lib/${id}/base.png`; await m.decode(); const c = document.createElement('canvas'); c.width = m.width; c.height = m.height; const q = c.getContext('2d'); q.drawImage(m, 0, 0); const k = m.width / screen.width; return [...q.getImageData(Math.round((x + 60) * k), Math.round((y + 60) * k), 1, 1).data]; }, { id: i.id, ...area });

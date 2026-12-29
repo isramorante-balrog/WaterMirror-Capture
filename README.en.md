@@ -9,6 +9,8 @@
 | | |
 |---|---|
 | **Capture** | Region, window, full screen, several regions, freehand, fixed size, delay, time-lapse, repeat last |
+| **HDR displays** | On Windows it detects HDR on each display and corrects the colours, in captures and in video. No need to turn it off |
+| **Always ready** | Opens when the computer starts, in the background, and the shortcuts answer at once. Turn it off in *Ajustes* (Settings) |
 | **Long pages** | Automatic scrolling down or to the right, and a panorama while you move the page yourself |
 | **Text** | Copy text from the screen, search it in your library and edit it inside the image. Spanish and English, offline |
 | **Editor** | Arrows, callouts, numbered steps, shapes, stamps, highlighter, magnifier, spotlight, blur, crop, cut out, erase, fill and move elements |
@@ -35,6 +37,7 @@ Get the file for your system from [Releases](https://github.com/isramorante-balr
 - Nothing is uploaded: no share links, comments or team collections. Save to your synced folder instead.
 - Captions are automatic: check names and technical words. No chapters.
 - Automatic zoom needs a video recorded with this version or later. On others you add it by hand.
+- With HDR it saves normal (SDR) pictures with the right colours, not HDR files.
 - No virtual printer (open the document as a PDF).
 - *Remove background* works by colour: good for flat backgrounds, not for photographs.
 - *Email*, *Word* and *PowerPoint* open the program and leave the image in the clipboard to paste.

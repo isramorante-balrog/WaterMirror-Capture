@@ -1,6 +1,6 @@
 import type { Frame } from '../../shared/stitch';
 import type { NativeWindow, Point, Rect } from '../../shared/types';
-/** `nits` is the brightness of the white of normal programs. */
+/** `nits` is the brightness of the white of normal programs, or 0 when it is not known. */
 export interface ScreenInfo { rect: Rect; hdr: boolean; nits: number }
 export interface CursorImage { w: number; h: number; hx: number; hy: number; rgba: Uint8Array }
 export interface ElementInfo { name: string; type: string; x: number; y: number; w: number; h: number }

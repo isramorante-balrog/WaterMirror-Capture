@@ -9,6 +9,8 @@
 | | |
 |---|---|
 | **Captura** | Región, ventana, pantalla completa, varias regiones, a mano alzada, tamaño fijo, con espera, por intervalos, repetir la última |
+| **Pantallas HDR** | En Windows detecta el HDR de cada pantalla y corrige los colores, en capturas y en video. No hace falta apagarlo |
+| **Siempre lista** | Se abre al encender el equipo, en segundo plano, y los atajos responden al momento. Se apaga en *Ajustes* |
 | **Páginas largas** | Desplazamiento automático hacia abajo o a la derecha, y panorámica moviendo tú la página |
 | **Texto** | Copiar texto de la pantalla, buscarlo en tu biblioteca y editarlo dentro de la imagen. Español e inglés, sin internet |
 | **Editor** | Flechas, globos, pasos numerados, formas, sellos, resaltador, lupa, foco, desenfoque, recorte, cortar una franja, borrar, rellenar y mover elementos |
@@ -58,6 +60,7 @@ Se cambian en *Ajustes*. Si Windows 11 abre Recortes con `Impr Pant`, apágalo e
 - No sube nada a internet: no hay enlaces para compartir, comentarios ni colecciones en equipo. Para eso guarda en tu carpeta de Drive, OneDrive o Dropbox.
 - Los subtítulos son automáticos: revisa nombres propios y palabras técnicas. No genera capítulos.
 - El zoom automático necesita un video grabado con esta versión o una posterior. En los demás se añade a mano.
+- Con HDR guarda imágenes normales (SDR) con los colores correctos, no archivos HDR.
 - No instala una impresora virtual. Para capturar un documento, ábrelo como PDF.
 - *Quitar fondo* funciona por color: va bien con fondos lisos, no con fotografías.
 - *Correo*, *Word* y *PowerPoint* abren el programa y dejan la imagen en el portapapeles para pegarla.

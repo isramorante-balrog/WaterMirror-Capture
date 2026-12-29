@@ -130,7 +130,7 @@ export function hdr() {
   const read = (o: Output, part: Part | undefined, rgba: boolean, onlyNew: boolean): Frame | null => {
     const s = open(o), fresh = refresh(s);
     if (onlyNew && !fresh) return { w: 0, h: 0, data: new Uint8Array() };
-    if (Date.now() - s.whiteAt > 1000) { s.white = o.hdr ? whites().get(o.name) || 1 : 1; s.whiteAt = Date.now(); }
+    if (Date.now() - s.whiteAt > 1000) { s.whiteAt = Date.now(); s.white = o.hdr ? whites().get(o.name) || 2.5 : 1; } // 200 nits when Windows does not say it.
     const m = Buffer.alloc(16);
     ok(koffi.call(slot(s.context, 14), Map_, s.context, s.staging, 0, 1, 0, m) as number, 'Map');
     try {
@@ -141,7 +141,7 @@ export function hdr() {
     } finally { koffi.call(slot(s.context, 15), Unmap, s.context, s.staging, 0); }
   };
   return {
-    screens: (): ScreenInfo[] => { const w = whites(); return scan().map(o => ({ rect: o.rect, hdr: o.hdr, nits: Math.round((w.get(o.name) ?? 1) * 80) })); },
+    screens: (): ScreenInfo[] => { const w = whites(); return scan().map(o => ({ rect: o.rect, hdr: o.hdr, nits: Math.round((w.get(o.name) ?? 0) * 80) })); },
     /** The display at `r`, or null when it is not HDR. `force` is for the tests, which run on normal displays. */
     screen: (r: Rect, part: Part | undefined, rgba: boolean, onlyNew: boolean, force: boolean): Frame | null => {
       const o = find(r);

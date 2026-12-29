@@ -30,7 +30,7 @@ Resultado esperado: `✓ Logged in to github.com account <tu usuario>`. Si no ap
 
 ```powershell
 $Repo   = 'isramorante-balrog/WaterMirror-Capture'
-$Tag    = 'v1.3.0'
+$Tag    = 'v1.4.0'
 $Folder = Join-Path $HOME 'Downloads' "watermirror-$Tag"
 New-Item -ItemType Directory -Path $Folder -Force | Out-Null
 gh release download $Tag --repo $Repo --pattern '*win-x64.exe' --pattern 'SHA256SUMS.txt' --dir $Folder
@@ -127,9 +127,47 @@ Resultado esperado: `encoder.onnx`, `decoder.onnx` y `tokens.txt`. La carpeta co
 | Problema | Qué revisar |
 |---|---|
 | Un atajo no responde | Otro programa lo usa. *Ajustes* lo marca y permite cambiarlo |
+| Los colores salen lavados con HDR | *Ajustes*, *Pantallas* debe decir *HDR activo*. Actualiza el controlador de la tarjeta gráfica y [abre un reporte](https://github.com/isramorante-balrog/WaterMirror-Capture/issues) con lo que dice esa línea |
 | La captura sale negra | El programa capturado protege su contenido (video con DRM, banca) |
 | No aparece *Sonido del equipo* | No está disponible en Linux |
 | El desplazamiento se detiene pronto | Usa *Panorámica* y mueve tú la página |
+
+**2.4.5 Pantallas HDR** (Windows 10 1703 o posterior). No hay nada que activar ni que apagar en Windows: WaterMirror Capture detecta el HDR de cada pantalla en cada captura.
+
+1. Abre *Ajustes*, *Pantallas*. Resultado esperado: una línea por pantalla, con *HDR activo, colores corregidos (blanco de … nits)* en las que tienen HDR y *color normal* en las demás. Los nits siguen el control *Brillo del contenido SDR* de Windows.
+2. Haz una captura de prueba y compárala con la pantalla:
+
+```powershell
+$App = (Get-ChildItem "$env:LOCALAPPDATA\Programs\*\WaterMirror Capture.exe" | Select-Object -First 1).FullName
+& $App --capture=full --after=editor
+```
+
+| Parámetro | Significado |
+|---|---|
+| `--capture=full` | Toda la pantalla donde está el puntero |
+| `--after=editor` | Abre el resultado, para verlo junto al original |
+
+Resultado esperado: los grises, los colores y el texto se ven como en la pantalla. Lo que brilla más que el blanco normal (un video HDR, un juego) se guarda con su tono, con el brillo máximo de una imagen común.
+
+> **STOP & VERIFY:** confirma que *Ajustes*, *Pantallas* dice *HDR activo* y que la captura de prueba tiene los colores correctos antes de grabar un video largo.
+
+**2.4.6 Abrir al encender el equipo.** Viene activado desde la versión 1.4.0. Al iniciar sesión solo aparece el icono de la bandeja y los atajos responden enseguida. Se apaga en *Ajustes*, *Programa*, *Abrir al encender el equipo, en segundo plano*.
+
+Para comprobarlo en Windows:
+
+```powershell
+Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' | Format-List *zarpa*
+Get-Process 'WaterMirror Capture' -ErrorAction SilentlyContinue | Select-Object -First 1 Name, StartTime
+```
+
+| Parámetro | Significado |
+|---|---|
+| `HKCU:\...\Run` | Lista de programas que abren con tu usuario |
+| `*zarpa*` | Nombre interno de la aplicación, que se conserva a propósito |
+
+Resultado esperado: una línea que termina en `--hidden`, y después de reiniciar, el proceso con la hora del inicio de sesión.
+
+> **STOP & VERIFY:** confirma que la línea con `--hidden` aparece antes de reiniciar para probarlo. Si la apagas en el *Administrador de tareas*, WaterMirror Capture respeta esa decisión.
 
 **2.5 Actualizar.** WaterMirror Capture consulta GitHub al abrir y luego una vez al día. Si hay versión nueva aparece *Actualizar* en la barra lateral, que abre la página de descarga. No instala nada por su cuenta. Para comprobarlo a mano:
 
@@ -203,7 +241,7 @@ npm run check
 $LASTEXITCODE
 ```
 
-Resultado esperado: `Test Files 2 passed`, `Tests 22 passed` y `0`.
+Resultado esperado: `Test Files 3 passed`, `Tests 32 passed` y `0`.
 
 **5.2 Aplicación real**
 
@@ -215,7 +253,7 @@ $LASTEXITCODE
 
 Abre la aplicación, captura, edita, graba y exporta por su cuenta durante unos tres minutos. Descarga el reconocimiento de voz (154 MB) a la carpeta temporal. No muevas el ratón mientras tanto. Usa una carpeta temporal, no tu biblioteca. En Linux sin pantalla hacen falta `xvfb-run`, `openbox` y `xcompmgr`, como en `.github/workflows/ci.yml`.
 
-Resultado esperado: 32 líneas que empiezan con `ok`, ninguna con `FAIL`, y `0`.
+Resultado esperado: 34 líneas que empiezan con `ok` (36 en Windows), ninguna con `FAIL`, y `0`.
 
 ```text
 ok   scrolling capture (5903 ms)
@@ -237,7 +275,7 @@ npm run test:packaged -- $Exe.FullName
 
 `npm run dist` usa `--publish never`, así que nunca sube nada. El argumento de `test:packaged` es el ejecutable: en Linux `release/linux-unpacked/zarpa`; en macOS `release/mac-arm64/WaterMirror Capture.app/Contents/MacOS/WaterMirror Capture`.
 
-Resultado esperado: cuatro líneas `ok` y `version 1.3.0`.
+Resultado esperado: cinco líneas `ok` (cuatro en macOS) y `version 1.4.0`.
 
 **5.4 Ensayo en los tres sistemas**
 
@@ -262,7 +300,7 @@ Resultado esperado: dos trabajos `build` y uno `mac` en verde, y los dos `publis
 **6.1 Subir el número de versión**
 
 ```powershell
-$Version = '1.3.0'
+$Version = '1.4.0'
 npm version $Version --no-git-tag-version
 git add package.json package-lock.json
 git commit -m "Version $Version"
@@ -301,16 +339,16 @@ Resultado esperado, con siete instaladores y la lista de huellas. Los dos `mac` 
 
 ```json
 {
-  "tag": "v1.3.0",
+  "tag": "v1.4.0",
   "draft": false,
   "files": [
-    "WaterMirror-Capture-1.3.0-linux-amd64.deb",
-    "WaterMirror-Capture-1.3.0-linux-x86_64.AppImage",
-    "WaterMirror-Capture-1.3.0-mac-arm64.dmg",
-    "WaterMirror-Capture-1.3.0-mac-x64.dmg",
-    "WaterMirror-Capture-1.3.0-win-arm64.exe",
-    "WaterMirror-Capture-1.3.0-win-x64.exe",
-    "WaterMirror-Capture-1.3.0-win-x64.zip",
+    "WaterMirror-Capture-1.4.0-linux-amd64.deb",
+    "WaterMirror-Capture-1.4.0-linux-x86_64.AppImage",
+    "WaterMirror-Capture-1.4.0-mac-arm64.dmg",
+    "WaterMirror-Capture-1.4.0-mac-x64.dmg",
+    "WaterMirror-Capture-1.4.0-win-arm64.exe",
+    "WaterMirror-Capture-1.4.0-win-x64.exe",
+    "WaterMirror-Capture-1.4.0-win-x64.zip",
     "SHA256SUMS.txt"
   ]
 }
@@ -341,6 +379,8 @@ gh release delete "v$Version" --repo $Repo --cleanup-tag
 | `src/main/capture.ts` | Todas las capturas | `npm run test:e2e`, pasos *region*, *window*, *scrolling*, *time-lapse* |
 | `src/main/record.ts`, `src/renderer/engine/recorder.ts` | Grabación | `node test/e2e/screen.mjs` |
 | `src/main/native/` | Puntero, ventanas, clics y desplazamiento | `npm run test:e2e`, primera línea: `native: ok` |
+| `src/main/native/hdr.ts`, `src/shared/tone.ts` | Pantallas HDR | `npm test`; en Windows, `node test/e2e/screen.mjs`, pasos *HDR format* |
+| `src/main/startup.ts` | Abrir al encender el equipo | `npm run test:packaged`, paso *opens at sign-in* |
 | `src/main/library.ts`, `share.ts` | Biblioteca, exportar y enviar | Pasos *library search*, *export*, *batch* |
 | `src/renderer/editor/` | Editor de imágenes | Pasos *annotate*, *crop* |
 | `src/renderer/engine/ocr.ts`, `src/shared/redact.ts` | Texto y datos sensibles | Pasos *recognize text*, *grab text*; `npm test` |
