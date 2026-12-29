@@ -13,6 +13,7 @@ import * as rec from './record';
 import { saveSettings, settings, writeSafe } from './settings';
 import * as share from './share';
 import * as speech from './speech';
+import { applyStartup, firstTime, hidden } from './startup';
 import { check, watchUpdates } from './update';
 import { open, send } from './windows';
 
@@ -47,7 +48,7 @@ function showMain() {
 }
 function createMain() {
   main = open('app.html', { width: 1320, height: 860, minWidth: 900, minHeight: 600, title: 'WaterMirror Capture', backgroundColor: nativeTheme.shouldUseDarkColors ? '#15181b' : '#f2f4f5' });
-  main.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) main?.show(); });
+  main.once('ready-to-show', () => { if (!hidden()) main?.show(); });
   main.on('close', e => {
     if (quitting) return;
     e.preventDefault();
@@ -99,7 +100,7 @@ function applySettings() {
   const s = settings();
   nativeTheme.themeSource = s.theme;
   hotkeys(); trayMenu();
-  if (app.isPackaged && process.platform !== 'linux') app.setLoginItemSettings({ openAtLogin: s.startup, args: ['--hidden'] });
+  applyStartup();
 }
 
 cap.setHost({
@@ -144,6 +145,7 @@ const api: Api = {
   'app:url': (_w, url: string) => { if (/^(https:\/\/|mailto:)/.test(url)) return shell.openExternal(url); },
   'app:update': async () => { const u = await check(); if (u) found(u); return u; },
   'native:status': () => native.status(),
+  'native:screens': () => native.screens(),
   'settings:get': () => settings(),
   'settings:set': (_w, p: Partial<Settings>) => {
     const moved = p.libraryDir && p.libraryDir !== settings().libraryDir;
@@ -248,6 +250,13 @@ const api: Api = {
     return { id: it.id, out: rec.openOut(library.filePath(it.id, 'raw.mp4')) };
   },
   'rec:track': (_w, on: boolean, keys?: boolean) => rec.track(on, keys),
+  'rec:hdr': async (_w, onlyNew: boolean) => {
+    const g = rec.current();
+    if (!g) return null;
+    const d = screen.getDisplayMatching({ x: g.display.x, y: g.display.y, width: g.display.w, height: g.display.h });
+    const [frame, cursor] = await Promise.all([cap.corrected(d, { part: g.rect, rgba: true, onlyNew }), native.cursor()]);
+    return { frame, cursor, forced: cap.force };
+  },
   'rec:draw': (_w, tool: string | null, color: string) => rec.draw(tool, color),
   'rec:frame': (_w, name: string, ...a: unknown[]) => rec.frameEvent(name, ...a),
   'rec:finish': (_w, id: string, info: Partial<Item>) => { const it = rec.finish(id, info); tell('captured', it, 'editor'); return it; },
@@ -283,7 +292,7 @@ function fromArgs(argv: string[]) {
   if (files.length) { files.forEach(allow); showMain(); tell('files', pick(files)); return true; }
   return false;
 }
-app.on('second-instance', (_e, argv) => { if (!fromArgs(argv)) showMain(); });
+app.on('second-instance', (_e, argv) => { if (!fromArgs(argv) && !argv.includes('--hidden')) showMain(); });
 app.on('activate', showMain);
 app.on('open-file', (e, f) => { e.preventDefault(); allow(f); tell('files', pick([f])); });
 app.on('before-quit', e => { if (!quitting) { e.preventDefault(); quit(); } });
@@ -307,11 +316,18 @@ void app.whenReady().then(() => {
       if (video) cb({ video, ...(process.platform === 'linux' ? {} : { audio: 'loopback' as const }) }); else cb({});
     }, () => cb({}));
   });
+  const newStartup = firstTime();
   createMain();
   pin.onChange(trayMenu);
   applySettings();
   library.changes.on('change', () => tell('library'));
   screen.on('display-removed', () => rec.close());
+  // The helper of the system and the selection windows are ready before the first shortcut.
+  let soon: NodeJS.Timeout | undefined;
+  const prepare = (ms: number) => { clearTimeout(soon); soon = setTimeout(() => { if (!cap.isBusy() && !quitting) cap.prepare(); }, ms); };
+  for (const e of ['display-added', 'display-removed', 'display-metrics-changed'] as const) screen.on(e as 'display-added', () => prepare(800));
+  void native.status(); prepare(1200);
+  if (newStartup && app.isPackaged) tell('toast', t('WaterMirror Capture se abrirá al encender el equipo, en segundo plano. Puedes cambiarlo en Ajustes.', 'WaterMirror Capture will open when the computer starts, in the background. You can change it in Settings.'));
   nativeTheme.on('updated', () => tell('theme'));
   look = watchUpdates(() => settings().updates, found);
   fromArgs(process.argv);

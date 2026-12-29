@@ -20,8 +20,8 @@ export async function step(name, f) {
   catch (e) { failures++; process.exitCode = 1; console.log(`FAIL ${name}\n     ${String(e.stack ?? e).split('\n').slice(0, 18).join('\n     ')}`); await rescue().catch(() => {}); }
 }
 export const failed = () => failures;
-export async function launch(dir = mkdtempSync(path.join(os.tmpdir(), 'zarpa-'))) {
-  const env = { ...process.env, ZARPA_DATA_DIR: dir };
+export async function launch(dir = mkdtempSync(path.join(os.tmpdir(), 'zarpa-')), extra = {}) {
+  const env = { ...process.env, ZARPA_DATA_DIR: dir, ...extra };
   delete env.ELECTRON_RUN_AS_NODE; delete env.NODE_OPTIONS;
   const app = await _electron.launch({ args: ['.', '--lang=es', ...(process.env.APP_ARGS?.split(' ') ?? []), ...(process.env.REAL ? [] : ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']), ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], env });
   // Tesseract writes its notices (/ocr/) as console errors; a failed recognition is caught by the steps.

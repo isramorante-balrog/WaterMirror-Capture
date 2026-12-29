@@ -40,7 +40,18 @@ export async function source(d: Display, thumbnailSize = { width: 0, height: 0 }
   if (!s) throw new Error(process.platform === 'darwin' ? t('macOS no deja capturar. Autoriza WaterMirror Capture en Ajustes, Privacidad, Grabación de pantalla.', 'macOS does not allow captures. Allow WaterMirror Capture in Settings, Privacy, Screen Recording.') : t('El sistema no entregó ninguna pantalla.', 'The system returned no screen.'));
   return s;
 }
+/** For the tests, which run on normal displays: takes the same road as an HDR display. */
+export const force = process.env.ZARPA_HDR === 'force';
+/** The picture of an HDR display with its real colours, or null when the usual capture is the right one. */
+export async function corrected(d: Display, o: { part?: Rect; rgba?: boolean; onlyNew?: boolean } = {}) {
+  if (process.platform !== 'win32') return null;
+  const f = await native.screen(physical(d), { ...o, force });
+  if (force && !f) throw new Error('the HDR capture did not work');
+  return f;
+}
 export async function grab(d: Display): Promise<Frame> {
+  const hdr = await corrected(d);
+  if (hdr) return hdr;
   const img = (await source(d, pixels(d))).thumbnail, s = img.getSize(1);
   if (!s.width || !s.height) throw new Error(t('La captura llegó vacía. Revisa el permiso de grabación de pantalla.', 'The capture came back empty. Check the screen recording permission.'));
   return { w: s.width, h: s.height, data: img.toBitmap() };
@@ -60,8 +71,30 @@ const pointer = () => {
 
 interface Overlay { win: BrowserWindow; init: OverlayInit }
 const overlays = new Map<number, Overlay>();
+/** Windows for the selection that are already loaded and hidden, one per display, so that it appears at once. */
+const spares = new Map<number, { win: BrowserWindow; place: string }>(), asking = new Map<number, (i: OverlayInit) => void>();
+const placeOf = (d: Display) => JSON.stringify([d.bounds, d.scaleFactor]);
+function overlayWindow(d: Display) {
+  const win = open('overlay.html', { ...floating, x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height, backgroundColor: '#000000', title: 'WaterMirror Capture' }), id = win.webContents.id;
+  win.setAlwaysOnTop(true, 'screen-saver');
+  if (process.platform === 'darwin') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.setBounds(d.bounds);
+  win.on('closed', () => { asking.delete(id); for (const [k, s] of spares) if (s.win === win) spares.delete(k); });
+  return win;
+}
+/** Leaves everything ready for the next capture. */
+export function prepare() {
+  const all = screen.getAllDisplays().slice(0, 3);
+  for (const [id, s] of spares) if (!all.some(d => d.id === id && placeOf(d) === s.place)) { spares.delete(id); s.win.destroy(); }
+  for (const d of all) if (!spares.has(d.id)) {
+    const win = overlayWindow(d);
+    win.webContents.on('render-process-gone', () => { if (spares.get(d.id)?.win === win) win.destroy(); });
+    spares.set(d.id, { win, place: placeOf(d) });
+  }
+}
 let settle: ((r: { d: Display; r: OverlayResult } | null) => void) | null = null;
-export const overlayInit = (wc: number) => overlays.get(wc)?.init ?? null;
+/** A window that was opened in advance waits here until there is a capture for it. */
+export const overlayInit = (wc: number) => overlays.get(wc)?.init ?? new Promise<OverlayInit>(r => { asking.set(wc, r); });
 export function overlayReady(wc: number) {
   const o = overlays.get(wc);
   if (!o || o.win.isDestroyed()) return;
@@ -77,13 +110,13 @@ async function select(req: CaptureRequest, shots: { d: Display; f: Frame }[]) {
   const result = await new Promise<{ d: Display; r: OverlayResult } | null>(done => {
     settle = done;
     for (const { d, f } of shots) {
-      const win = open('overlay.html', { ...floating, x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height, backgroundColor: '#000000', title: 'WaterMirror Capture' });
-      win.setAlwaysOnTop(true, 'screen-saver');
-      if (process.platform === 'darwin') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-      win.setBounds(d.bounds);
+      const spare = spares.get(d.id), win = spare && spare.place === placeOf(d) && !spare.win.isDestroyed() ? spare.win : overlayWindow(d);
+      if (win === spare?.win) spares.delete(d.id);
       const list = wins.map(w => ({ ...toDip(w, d), title: w.title, app: w.app })).filter(w => w.x < d.bounds.width && w.y < d.bounds.height && w.x + w.w > 0 && w.y + w.h > 0);
       const id = win.webContents.id;
-      overlays.set(id, { win, init: { mode: req.mode, lang: settings().lang, display: { x: d.bounds.x, y: d.bounds.y, w: d.bounds.width, h: d.bounds.height }, scale: f.w / d.bounds.width, w: f.w, h: f.h, pixels: f.data, windows: list, size: req.size, hasCursorHere: d.id === here.id, last: last?.display === d.id ? last.rect : null } });
+      const init: OverlayInit = { mode: req.mode, lang: settings().lang, display: { x: d.bounds.x, y: d.bounds.y, w: d.bounds.width, h: d.bounds.height }, scale: f.w / d.bounds.width, w: f.w, h: f.h, pixels: f.data, windows: list, size: req.size, hasCursorHere: d.id === here.id, last: last?.display === d.id ? last.rect : null };
+      overlays.set(id, { win, init });
+      asking.get(id)?.(init); asking.delete(id);
       finish[id] = r => done(r && { d, r });
       win.on('closed', () => { if (overlays.has(id)) done(null); });
       win.webContents.on('render-process-gone', () => done(null));
@@ -292,5 +325,5 @@ export async function capture(req: CaptureRequest): Promise<Item | null> {
   } catch (e) {
     host.notify(String((e as Error).message));
     return null;
-  } finally { busy = false; if (!item || after !== 'editor') restore(); }
+  } finally { busy = false; if (!item || after !== 'editor') restore(); setTimeout(() => { if (!busy) prepare(); }, 600); }
 }

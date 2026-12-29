@@ -1,11 +1,21 @@
 // Records the real screen, without the browser's test devices, and looks at the pixels of the video.
 process.env.REAL = '1';
 const { call, failed, launch, sleep, step, until, windowOf } = await import('./driver.mjs');
-const { app, page, errors } = await launch();
+let app, page, errors, area;
 const list = () => call(page, 'lib:list');
-await app.evaluate(async ({ BrowserWindow, screen }) => { const a = screen.getPrimaryDisplay().workArea, w = globalThis.probe = new BrowserWindow({ x: a.x + 40, y: a.y + 40, width: 700, height: 500, alwaysOnTop: true }); await w.loadURL('data:text/html,<body style="margin:0;background:%23134e6f">'); });
-await sleep(800);
-const area = await app.evaluate(({ screen }) => { const b = globalThis.probe.getContentBounds(), d = screen.getPrimaryDisplay().bounds; return { x: b.x - d.x, y: b.y - d.y }; });
+const begin = async extra => {
+  ({ app, page, errors } = await launch(undefined, extra));
+  await app.evaluate(async ({ BrowserWindow, screen }) => { const a = screen.getPrimaryDisplay().workArea, w = globalThis.probe = new BrowserWindow({ x: a.x + 40, y: a.y + 40, width: 700, height: 500, alwaysOnTop: true }); await w.loadURL('data:text/html,<body style="margin:0;background:%23134e6f">'); });
+  await sleep(800);
+  area = await app.evaluate(({ screen }) => { const b = globalThis.probe.getContentBounds(), d = screen.getPrimaryDisplay().bounds; return { x: b.x - d.x, y: b.y - d.y }; });
+};
+const end = async () => {
+  const real = errors.filter(e => !/Autofill|dbus|ResizeObserver|Error in (box|pix)/.test(e));
+  if (real.length) { console.log('ERRORS\n' + real.join('\n')); process.exitCode = 1; }
+  await app.evaluate(({ app: a }) => a.quit()).catch(() => {});
+  await Promise.race([app.waitForEvent('close').catch(() => {}), sleep(8000)]);
+};
+await begin();
 const record = async missing => {
   await app.evaluate(() => globalThis.probe.webContents.executeJavaScript("document.body.style.background='#134e6f'")); await sleep(300);
   const s = await call(page, 'settings:get'), n = (await list()).length;
@@ -32,8 +42,27 @@ const record = async missing => {
 await step('record the real screen', () => record(false));
 // The machines that run this have neither, or nobody to answer the question of macOS.
 if (process.platform !== 'darwin') await step('record without the microphone and camera that were chosen', () => record(true));
-const real = errors.filter(e => !/Autofill|dbus|ResizeObserver|Error in (box|pix)/.test(e));
-if (real.length) { console.log('ERRORS\n' + real.join('\n')); process.exitCode = 1; }
-await app.evaluate(({ app: a }) => a.quit()).catch(() => {});
-await Promise.race([app.waitForEvent('close').catch(() => {}), sleep(8000)]);
+await step('selection ready in advance', async () => {
+  await sleep(2500);
+  const t = Date.now(); void call(page, 'capture', { mode: 'region' });
+  await until('overlay on screen', () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some(w => w.webContents.getURL().includes('overlay') && w.isVisible())));
+  console.log('     milliseconds until it can be used:', Date.now() - t);
+  await (await windowOf(app, 'overlay.html')).keyboard.press('Escape').catch(() => {}); await sleep(1200);
+});
+await end();
+if (process.platform === 'win32') {
+  // These machines have no HDR display. Windows can still give a normal desktop in the format of one, so the whole road is tested.
+  await begin({ ZARPA_HDR: 'force' });
+  console.log('     displays:', JSON.stringify(await call(page, 'native:screens')));
+  await step('capture in the HDR format', async () => {
+    if (!(await call(page, 'native:screens')).length) throw new Error('no displays');
+    const n = (await list()).length; await call(page, 'capture', { mode: 'full', after: 'library' });
+    const i = await until('item', async () => { const l = await list(); return l.length > n && l[0]; });
+    const px = await page.evaluate(async ({ id, x, y }) => { const m = new Image(); m.crossOrigin = 'anonymous'; m.src = `zarpa://lib/${id}/base.png`; await m.decode(); const c = document.createElement('canvas'); c.width = m.width; c.height = m.height; const q = c.getContext('2d'); q.drawImage(m, 0, 0); const k = m.width / screen.width; return [...q.getImageData(Math.round((x + 60) * k), Math.round((y + 60) * k), 1, 1).data]; }, { id: i.id, ...area });
+    console.log('     colour:', JSON.stringify(px));
+    if (Math.max(...[0x13, 0x4e, 0x6f].map((v, k) => Math.abs(v - px[k]))) > 2) throw new Error(`unexpected colour ${px}`);
+  });
+  await step('record in the HDR format', () => record(false));
+  await end();
+}
 console.log(failed() ? 'failed' : 'passed'); process.exit();

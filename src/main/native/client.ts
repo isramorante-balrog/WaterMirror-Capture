@@ -1,8 +1,9 @@
 import { utilityProcess, type UtilityProcess } from 'electron';
 import { EventEmitter } from 'node:events';
 import path from 'node:path';
-import type { NativeWindow, Point } from '../../shared/types';
-import type { CursorImage, ElementInfo } from './api';
+import type { Frame } from '../../shared/stitch';
+import type { NativeWindow, Point, Rect } from '../../shared/types';
+import type { CursorImage, ElementInfo, ScreenInfo } from './api';
 
 let child: UtilityProcess | null = null, seq = 0;
 const waiting = new Map<number, { ok: (v: unknown) => void; fail: (e: Error) => void }>();
@@ -39,6 +40,8 @@ export const native = {
   cursor: () => call<CursorImage | null>('cursor', null),
   scroll: (x: number, y: number, ticks: number, axis: 'x' | 'y') => call('scroll', false, Math.round(x), Math.round(y), ticks, axis),
   element: (x: number, y: number) => call<ElementInfo | null>('element', null, Math.round(x), Math.round(y)),
+  screens: () => call<ScreenInfo[]>('screens', []),
+  screen: (at: Rect, o: { part?: Rect; rgba?: boolean; onlyNew?: boolean; force?: boolean } = {}) => call<Frame | null>('screen', null, at, o.part, !!o.rgba, !!o.onlyNew, !!o.force),
   watch: (on: boolean, keys = false) => call('watch', false, on, keys),
   stop: () => { child?.kill(); child = null; },
 };

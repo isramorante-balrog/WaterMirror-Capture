@@ -1,4 +1,7 @@
-import type { NativeWindow, Point } from '../../shared/types';
+import type { Frame } from '../../shared/stitch';
+import type { NativeWindow, Point, Rect } from '../../shared/types';
+/** `nits` is the brightness of the white of normal programs. */
+export interface ScreenInfo { rect: Rect; hdr: boolean; nits: number }
 export interface CursorImage { w: number; h: number; hx: number; hy: number; rgba: Uint8Array }
 export interface ElementInfo { name: string; type: string; x: number; y: number; w: number; h: number }
 /** Every coordinate is in the units of the system: physical pixels on Windows and Linux, points on macOS. */
@@ -24,4 +27,7 @@ export interface NativeApi {
   /** The shortcut or special key that is down, such as ['Ctrl', 'C']. Plain typing gives an empty list. */
   keys(): string[];
   element(x: number, y: number): ElementInfo | null;
+  screens?(): ScreenInfo[];
+  /** The picture of an HDR display with its colours corrected, or null when the usual capture is right. With `onlyNew`, one that did not change comes empty. */
+  screen?(at: Rect, part: Rect | undefined, rgba: boolean, onlyNew: boolean, force: boolean): Frame | null;
 }

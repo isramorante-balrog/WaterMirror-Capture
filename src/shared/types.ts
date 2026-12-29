@@ -151,6 +151,8 @@ export interface Settings {
   cursor: boolean;
   tray: boolean;
   startup: boolean;
+  /** Opening at sign-in was already turned on once. */
+  startupSet: boolean;
   sound: boolean;
   autoOcr: boolean;
   /** Look for new versions once a day. */

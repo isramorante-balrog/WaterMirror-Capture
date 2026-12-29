@@ -2,7 +2,9 @@ import type { ImageSegmenter } from '@mediapipe/tasks-vision';
 import { AudioSample, AudioSampleSource, Mp4OutputFormat, Output, QUALITY_HIGH, VideoSample, VideoSampleSource } from 'mediabunny';
 import type { Click, Item, Point, RecorderSettings, RecordTarget } from '../../shared/types';
 import { t } from '../../shared/i18n';
-import { call, on } from '../bridge';
+import type { Frame } from '../../shared/stitch';
+import { washed } from '../../shared/tone';
+import { call, on, platform } from '../bridge';
 import { canvas, context } from './assets';
 import { codecs, fileTarget, fitSize, QUALITY, RATE, remux } from './media';
 
@@ -33,6 +35,10 @@ export class Recorder {
   private seg: ImageSegmenter | null = null;
   private person: HTMLCanvasElement | null = null;
   private lastSeg = 0;
+  /** On an HDR display, the picture with its colours corrected. It takes the place of the video of the system. */
+  private hdr: HTMLCanvasElement | null = null;
+  private arrow: { img: HTMLCanvasElement; hx: number; hy: number } | null = null;
+  private closed = false;
   private at: Point = { x: -999, y: -999 };
   private held = false;
   private ripples: { p: Point; t: number; right: boolean }[] = [];
@@ -76,6 +82,7 @@ export class Recorder {
     this.screenStream = s;
     s.getVideoTracks()[0].addEventListener('ended', () => this.onEnd('screen'));
     this.screen = await videoOf(new MediaStream(s.getVideoTracks()));
+    if (platform === 'win32') void this.watchHdr().catch(e => console.error('hdr:', e)).finally(() => { this.hdr = null; });
     this.audio = new AudioContext({ sampleRate: RATE });
     await this.audio.resume();
     this.mixer = this.audio.createMediaStreamDestination();
@@ -130,10 +137,38 @@ export class Recorder {
     });
     return this.person ?? v;
   }
+  private place() { const v = this.screen!, r = this.target.rect, s = v.videoWidth / Math.round(this.target.display.w * this.target.scale); return [r.x * s, r.y * s, r.w * s, r.h * s] as const; }
+  /** Some versions of Windows give HDR displays with washed out colours. While that is so, the picture comes from our own capture. */
+  private async watchHdr() {
+    let sure = false, misses = 0;
+    for (let first = true; !this.closed; first = false) {
+      const began = performance.now(), got = await call<{ frame: Frame | null; cursor: { w: number; h: number; hx: number; hy: number; rgba: Uint8Array } | null; forced: boolean } | null>('rec:hdr', !first);
+      if (first && !got?.frame) return;
+      // The display left the HDR mode, or the picture stopped arriving.
+      misses = got?.frame ? 0 : misses + 1;
+      if (misses > 3) return;
+      if (got?.cursor) { const u = got.cursor, img = canvas(u.w, u.h); context(img).putImageData(new ImageData(new Uint8ClampedArray(u.rgba), u.w, u.h), 0, 0); this.arrow = { img, hx: u.hx, hy: u.hy }; } else this.arrow = null;
+      const f = got?.frame;
+      if (f?.w) {
+        const c = this.hdr?.width === f.w && this.hdr.height === f.h ? this.hdr : canvas(f.w, f.h);
+        context(c).putImageData(new ImageData(new Uint8ClampedArray(f.data.buffer as ArrayBuffer, f.data.byteOffset, f.data.length), f.w, f.h), 0, 0);
+        this.hdr = c;
+        if (!sure && !got?.forced && this.screen?.videoWidth) {
+          const look = (s: CanvasImageSource, at: readonly [number, number, number, number]) => { const q = context(canvas(160, 90), true); q.imageSmoothingEnabled = false; q.drawImage(s, ...at, 0, 0, 160, 90); return q.getImageData(0, 0, 160, 90).data; };
+          const bad = washed(look(c, [0, 0, f.w, f.h]), look(this.screen, this.place()));
+          if (bad === false) return;
+          sure = bad === true;
+        }
+      }
+      await new Promise(r => setTimeout(r, Math.max(2, 1000 / this.o.fps - (performance.now() - began))));
+    }
+  }
   private draw() {
     const v = this.screen!, c = context(this.canvas), { w, h } = this.size, r = this.target.rect, k = w / r.w;
-    const full = Math.round(this.target.display.w * this.target.scale), s = v.videoWidth / full;
-    c.drawImage(v, r.x * s, r.y * s, r.w * s, r.h * s, 0, 0, w, h);
+    if (this.hdr) {
+      c.drawImage(this.hdr, 0, 0, w, h);
+      if (this.arrow) { const { img, hx, hy } = this.arrow; c.drawImage(img, (this.at.x - hx) * k, (this.at.y - hy) * k, img.width * k, img.height * k); }
+    } else c.drawImage(v, ...this.place(), 0, 0, w, h);
     const u = this.target.scale * k, p = { x: this.at.x * k, y: this.at.y * k };
     if (this.o.highlight && !this.camFull) { c.save(); c.globalCompositeOperation = 'multiply'; c.fillStyle = this.held ? '#ffb48f' : '#ffe27a'; c.beginPath(); c.arc(p.x, p.y, (this.held ? 20 : 24) * u, 0, 7); c.fill(); c.restore(); }
     const now = performance.now();
@@ -238,5 +273,5 @@ export class Recorder {
     if (this.out) { await call('out:close', this.out, false); await call('lib:discard', this.id); }
     await call('rec:track', false);
   }
-  close() { clearInterval(this.timer); this.offs.forEach(f => f()); stopAll(this.screenStream); stopAll(this.camStream); stopAll(this.micStream); void this.audio?.close(); this.seg?.close(); }
+  close() { this.closed = true; clearInterval(this.timer); this.offs.forEach(f => f()); stopAll(this.screenStream); stopAll(this.camStream); stopAll(this.micStream); void this.audio?.close(); this.seg?.close(); }
 }

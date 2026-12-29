@@ -1,5 +1,6 @@
 import koffi from 'koffi';
 import type { NativeWindow, Point } from '../../shared/types';
+import { hdr } from './hdr';
 import { LETTERS, shortcut, type CursorImage, type ElementInfo, type NativeApi } from './api';
 
 type P = bigint;
@@ -155,8 +156,11 @@ export function windows(): NativeApi {
     } finally { koffi.call(slot(el, 2), Release, el); }
   };
 
+  // Older systems have no HDR, so a failure here must not take the rest away.
+  let screens: ReturnType<typeof hdr> | null = null;
+  try { screens = hdr(); } catch (e) { console.warn('hdr:', e); }
   return {
-    windows: list, cursor, element,
+    windows: list, cursor, element, ...screens,
     scroll: (x, y, ticks, axis) => {
       SetCursorPos(x, y);
       mouse_event(axis === 'y' ? 0x0800 : 0x1000, 0, 0, ((axis === 'y' ? -120 : 120) * ticks) >>> 0, 0);

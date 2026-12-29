@@ -1,5 +1,5 @@
 // Runs in its own process: if a system call fails badly, the app stays open and starts another helper.
-import type { NativeWindow } from '../../shared/types';
+import type { NativeWindow, Rect } from '../../shared/types';
 import type { CursorImage, ElementInfo, NativeApi } from './api';
 import { linux } from './linux';
 import { mac } from './mac';
@@ -18,6 +18,8 @@ const ops: Record<string, (...a: never[]) => unknown> = {
   cursor: (): CursorImage | null => api.cursor(),
   scroll: (x: number, y: number, ticks: number, axis: 'x' | 'y') => api.scroll(x, y, ticks, axis),
   element: (x: number, y: number): ElementInfo | null => api.element(x, y),
+  screens: () => api.screens?.() ?? [],
+  screen: (at: Rect, part: Rect | undefined, rgba: boolean, onlyNew: boolean, force: boolean) => api.screen?.(at, part, rgba, onlyNew, force) ?? null,
   watch: (on: boolean, keys: boolean) => {
     if (timer) clearInterval(timer);
     timer = null;
